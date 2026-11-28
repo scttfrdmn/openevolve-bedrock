@@ -79,5 +79,17 @@ def test_nulls_cli_on_the_standin_without_a_bar_hook(tmp_path):
     assert r.returncode == 0, r.stderr[-2000:]
     n = json.loads(out.read_text())
     lo, hi = n["null_range"]
-    assert 0.9 < lo <= hi < 1.1 and len(n["null_means"]) == 3 and n["bars"] == {}
+    assert 0.9 < lo <= hi < 1.1 and len(n["null_means"]) == 4 and n["bars"] == {}   # initial + 3 replicates
     assert "no evaluate_bar hook" in r.stdout
+
+
+def test_the_initial_program_is_never_above_its_own_null(tmp_path):
+    # scored relative to the initial at the same seeds: the initial is exactly 1, shifted replicates lower
+    (tmp_path / "ev.py").write_text('''
+def evaluate_heldout(path, seed):
+    return {"combined_score": 1.0 if seed < 1000 else 0.99}
+''')
+    (tmp_path / "init.py").write_text("x = 1\n")
+    n = nulls.run(str(tmp_path / "init.py"), str(tmp_path / "ev.py"), seeds=[0, 1], replicates=2, bar_k=[])
+    assert n["null_range"] == pytest.approx([0.99, 1.0])
+    assert nulls.judge(n, [0, 1], [1.0, 1.0])["above_null"] is False

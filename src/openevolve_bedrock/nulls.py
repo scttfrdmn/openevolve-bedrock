@@ -19,9 +19,9 @@ The two measurements that set the bar for any held-out claim (issue #42).
     oe-bedrock verify run_dir --evaluator evaluator.py --nulls nulls.json
 
 1. **Seed null.** ``--replicates`` programs that make no real change to the initial program,
-   each scored at the held-out seeds. The spread of their means is the noise floor: a
-   candidate's held-out mean is **above the null** only if it beats every null replicate's
-   mean at the same seeds. The evaluator may define the replicates::
+   each scored at the held-out seeds. The spread of their means, and the initial program's own
+   mean, is the noise floor: a candidate's held-out mean is **above the null** only if it beats
+   all of them at the same seeds. The evaluator may define the replicates::
 
        def evaluate_null(program_path: str, seed: int, replicate: int) -> dict
 
@@ -102,6 +102,11 @@ def run(initial: str, evaluator: str, seeds: Sequence[int] = (0, 1, 2, 3), repli
             reps.append({"scores": None, "error": f"{type(e).__name__}: {e}"[:300]})
     out["null"] = reps
     good = [S.mean(x["scores"]) for x in reps if x.get("scores")]
+    if good and (out["initial_scores"] or {}).get("scores"):
+        # the initial program is a no-change program too. On an evaluator scored relative to the
+        # initial at the same seeds (Qiskit), it reproduces the reference draws exactly and so sits
+        # above every shifted replicate; leaving it out would put the initial "above the null".
+        good = [S.mean(out["initial_scores"]["scores"])] + good
     out["null_means"] = good
     out["null_range"] = [min(good), max(good)] if good else None
     out["bars"] = {}
@@ -160,7 +165,7 @@ def summary(n: dict) -> str:
     out = [f"held-out seeds {n['seeds']}", line("initial", n["initial_scores"]),
            f"seed null ({n['null_source']}):"]
     out += [line(f"replicate {i}", x) for i, x in enumerate(n["null"])]
-    out.append(f"  null range of means: {'%.4f – %.4f' % tuple(n['null_range']) if n['null_range'] else 'unavailable'}")
+    out.append(f"  null range of means (initial and replicates): {'%.4f – %.4f' % tuple(n['null_range']) if n['null_range'] else 'unavailable'}")
     out.append("compute-matched bars:" if n["bars"] else "compute-matched bars: none (no evaluate_bar hook)")
     out += [line(f"best of {k} (k x CPU)", b) for k, b in n["bars"].items()]
     return "\n".join(out)
