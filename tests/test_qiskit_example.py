@@ -90,3 +90,36 @@ def test_score_is_geomean_of_cz_ratios(monkeypatch, tmp_path):
 def test_any_failure_scores_zero(monkeypatch, tmp_path, bad, why):
     m = _fake(monkeypatch, tmp_path, [{"cz": 100, "cpu_s": 1.0, "valid": True}, bad])
     assert m["combined_score"] == 0.0 and why in m["error"]
+
+
+def _fake_seeds(monkeypatch, tmp_path, cz_by_shift):
+    """run_jobs that answers by the program's seed shift (0 = the program as given)."""
+    ref = {"runs": {f"c{i}.qasm@0": {"cz": 100, "cpu_s": 1.0} for i in range(2)}}
+    monkeypatch.setenv("QISKIT_EVAL_HOME", str(tmp_path))
+    (tmp_path / "reference.json").write_text(json.dumps(ref))
+    monkeypatch.setattr(ev, "load_split", lambda name=None: [{"circuit": f"c{i}.qasm", "qubits": 5, "split": "heldout",
+                                                               "set": "x"} for i in range(2)])
+
+    def run_jobs(prog, jobs, check, time_limit):
+        src = Path(prog).read_text()
+        shift = next((s for s in cz_by_shift if s and f"seed + {s})" in src), 0)
+        return [{**j, "cz": cz_by_shift[shift][i], "cpu_s": 1.0, "valid": True, "equivalent": True}
+                for i, j in enumerate(jobs)]
+    monkeypatch.setattr(ev, "run_jobs", run_jobs)
+    prog = tmp_path / "p.py"
+    prog.write_text(INITIAL)
+    return str(prog)
+
+
+def test_bar_keeps_each_circuits_best_of_k_seeds_at_k_times_the_cpu(monkeypatch, tmp_path):
+    prog = _fake_seeds(monkeypatch, tmp_path, {0: [100, 80], 100: [90, 100]})
+    m = ev.evaluate_bar(prog, 0, 2)
+    assert m["combined_score"] == pytest.approx(math.sqrt(101 / 91 * 101 / 81))
+    assert m["cpu_ratio"] == pytest.approx(2.0) and "error" not in m
+
+
+def test_null_replicate_is_the_same_program_at_a_shifted_seed(monkeypatch, tmp_path):
+    prog = _fake_seeds(monkeypatch, tmp_path, {0: [100, 100], 100: [90, 110], 200: [105, 95]})
+    assert ev.evaluate_null(prog, 0, 0)["combined_score"] == pytest.approx(math.sqrt(101 / 91 * 101 / 111))
+    assert ev.evaluate_null(prog, 0, 1)["combined_score"] == pytest.approx(math.sqrt(101 / 106 * 101 / 96))
+    assert ev.check_source(Path(prog).read_text()) is None

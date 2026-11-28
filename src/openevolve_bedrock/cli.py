@@ -37,7 +37,7 @@ import yaml
 
 from openevolve_bedrock import __version__, register
 from openevolve_bedrock import ledger as led
-from openevolve_bedrock import compare, selftest, stopping, verify
+from openevolve_bedrock import compare, nulls, selftest, stopping, verify
 from openevolve_bedrock.ledger import DEFAULT_LEDGER_ENV, DEFAULT_LEDGER_NAME
 
 
@@ -371,7 +371,17 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("--top", type=int, default=4)
     v.add_argument("--seeds", default="0,1,2,3")
     v.add_argument("--initial", help="initial program, scored as a reference line")
+    v.add_argument("--nulls", help="nulls.json from `oe-bedrock nulls` at the same seeds: mark each program "
+                                   "against the seed null and the compute-matched bars")
     v.add_argument("--json", action="store_true")
+
+    n = sub.add_parser("nulls", help="seed null and compute-matched bar of the initial program, on held-out")
+    n.add_argument("initial_program")
+    n.add_argument("evaluation_file")
+    n.add_argument("--seeds", default="0,1,2,3")
+    n.add_argument("--replicates", type=int, default=4, help="null replicates (default 4)")
+    n.add_argument("--bar-k", default="2", help="comma-separated k for best-of-k bars (default 2)")
+    n.add_argument("--out", default="nulls.json")
 
     q = sub.add_parser("compare", help="run named arms at equal budget and write one comparison table")
     q.add_argument("arms", help="arms.yaml (see openevolve_bedrock.compare)")
@@ -404,14 +414,35 @@ def cmd_selftest(args: argparse.Namespace) -> int:
 def cmd_verify(args: argparse.Namespace) -> int:
     register()
     seeds = [int(x) for x in args.seeds.split(",") if x.strip()]
+    nl = nulls.load(args.nulls) if args.nulls else None
+    if nl and list(nl["seeds"]) != seeds:
+        _p(f"--seeds {seeds} differ from {args.nulls}'s {nl['seeds']}; use the same seeds")
+        return 2
     rows = verify.run(args.output_dir, args.evaluator, args.top, seeds, args.initial)
+    js = verify.judgements(rows, nl, seeds) if nl else [None] * len(rows)
     if args.json:
         print(json.dumps([{"name": r.name, "train": r.train, "heldout": r.heldout, "mean": r.mean,
                            "interval": r.interval, "shrinkage": r.shrinkage, "rejected": r.rejected,
-                           "errors": r.errors} for r in rows]))
+                           "errors": r.errors, "judged": j} for r, j in zip(rows, js)]))
     else:
         print(f"heldout at seeds {seeds}; shrinkage = heldout mean - train")
-        print(verify.table(rows))
+        if nl:
+            rng = nl.get("null_range")
+            print(f"null range of means {'%.4f–%.4f' % tuple(rng) if rng else 'unavailable'}; bars: "
+                  + (", ".join(f"best-of-{k} {sum(b['scores']) / len(b['scores']):.4f}" if b.get("scores")
+                               else f"best-of-{k} unavailable" for k, b in nl["bars"].items()) or "none"))
+        print(verify.table(rows, nl, seeds))
+    return 0
+
+
+def cmd_nulls(args: argparse.Namespace) -> int:
+    register()
+    seeds = [int(x) for x in args.seeds.split(",") if x.strip()]
+    ks = [int(x) for x in args.bar_k.split(",") if x.strip()]
+    res = nulls.run(args.initial_program, args.evaluation_file, seeds, args.replicates, ks)
+    Path(args.out).write_text(json.dumps(res, indent=1))
+    print(nulls.summary(res))
+    print(f"written: {args.out}")
     return 0
 
 
@@ -434,6 +465,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_selftest(args)
     if args.cmd == "verify":
         return cmd_verify(args)
+    if args.cmd == "nulls":
+        return cmd_nulls(args)
     if args.cmd == "bestofn":
         register()
         from openevolve_bedrock import bestofn

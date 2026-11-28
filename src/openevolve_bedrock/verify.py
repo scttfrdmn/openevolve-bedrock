@@ -31,6 +31,9 @@ every ``--seeds`` value. Per program it reports:
 - their mean, with a 95% t-interval;
 - the shrinkage, held-out mean minus training score.
 
+With ``--nulls nulls.json`` (from ``oe-bedrock nulls``, #42, at the same seeds) each program is
+also marked above or inside the seed null, and above, inside or below each compute-matched bar.
+
 A program whose held-out evaluation fails correctness at any seed is **rejected**,
 and its training score is shown beside it. The result goes to the ledger as
 ``kind: "verify"``.
@@ -154,16 +157,40 @@ def run(output_dir: str, evaluator: str, top: int = 4, seeds=(0, 1, 2, 3),
     return rows
 
 
-def table(rows: List[Verified]) -> str:
-    out = [f"{'program':28} {'train':>8} {'heldout mean':>12} {'95% interval':>19} {'shrinkage':>9}  per seed"]
-    for v in rows:
+def judgements(rows: List[Verified], nulls: dict, seeds) -> List[dict]:
+    """Each row against the seed null and the compute-matched bars from ``oe-bedrock nulls`` (#42)."""
+    from openevolve_bedrock import nulls as _nulls
+    return [_nulls.judge(nulls, seeds, v.heldout if v.mean is not None and len(v.scored) == len(v.heldout) else None)
+            for v in rows]
+
+
+def _judged(j: Optional[dict], bar_keys) -> str:
+    if j is None:
+        return ""
+    null = {True: "above", False: "inside", None: "—"}[j["above_null"]]
+    bars = []
+    for k in bar_keys:
+        b = j["bars"].get(k)
+        cell = "—" if not b else f"{b['verdict']} ({b['diff']:+.4f})"
+        bars.append(f"{cell:>18}")
+    return f"  {null:>6} " + " ".join(bars)
+
+
+def table(rows: List[Verified], nulls: Optional[dict] = None, seeds=None) -> str:
+    js = judgements(rows, nulls, seeds) if nulls else [None] * len(rows)
+    bar_keys = list((nulls or {}).get("bars") or {})
+    head = f"{'program':28} {'train':>8} {'heldout mean':>12} {'95% interval':>19} {'shrinkage':>9}"
+    if nulls:
+        head += f"  {'null':>6} " + " ".join(f"{'vs best-of-' + k:>18}" for k in bar_keys)
+    out = [head + "  per seed"]
+    for v, j in zip(rows, js):
         tr = "" if v.train is None else f"{v.train:.4f}"
         if v.rejected:
             bad = next(e for o, e in zip(v.outcomes, v.errors) if o == integrity.CANDIDATE_FAILED)
-            out.append(f"{v.name:28} {tr:>8} {'REJECTED':>12} {'':>19} {'':>9}  {bad[:70]}")
+            out.append(f"{v.name:28} {tr:>8} {'REJECTED':>12} {'':>19} {'':>9}{_judged(j, bar_keys)}  {bad[:70]}")
             continue
         ci = v.interval
         out.append(f"{v.name:28} {tr:>8} {v.mean:12.4f} {('%.4f–%.4f' % ci) if ci else '':>19} "
-                   f"{'' if v.shrinkage is None else f'{v.shrinkage:+.4f}':>9}  "
+                   f"{'' if v.shrinkage is None else f'{v.shrinkage:+.4f}':>9}{_judged(j, bar_keys)}  "
                    + " ".join(f"{x:.4f}" if o == integrity.SCORED else "evalfail" for x, o in zip(v.heldout, v.outcomes)))
     return "\n".join(out)
