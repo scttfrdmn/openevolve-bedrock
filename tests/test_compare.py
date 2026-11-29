@@ -124,3 +124,15 @@ def test_table_shows_cpu_ratio_by_default_only_when_returned():
     assert compare.DEFAULT_REPORT == ["cpu_ratio"]
     without = {"initial_heldout": 1.0, "arms": {"a": {**base, "report": {"cpu_ratio": (None, None)}}}}
     assert "cpu_ratio" not in compare.table(without)
+
+
+def test_without_heldout_the_verified_rate_is_blank_not_zero(tmp_path, monkeypatch):
+    def fake_one(spec, root, arm, armspec, seed, ih):
+        return compare.RunResult(arm, seed, best_train=2.0, calls=5, evals=5)
+    monkeypatch.setattr(compare, "_one", fake_one)
+    (tmp_path / "arms.yaml").write_text("initial: i.py\nevaluator: e.py\nconfig: c.yaml\niterations: 5\n"
+                                        "seeds: [0, 1]\narms:\n  a: {}\n")
+    s = compare.run(str(tmp_path / "arms.yaml"), str(tmp_path / "out"))
+    assert s["arms"]["a"]["verified_rate"] is None and s["arms"]["a"]["best_train"] == (2.0, 0.0)
+    row = compare.table(s).splitlines()[-1]
+    assert "0%" not in row
