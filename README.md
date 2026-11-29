@@ -255,11 +255,17 @@ Both are off by default, so stock OpenEvolve behaviour is unchanged.
   - the shrinkage, held-out mean minus training score.
 
   A program that fails held-out correctness is marked rejected. The stand-in and `qiskit_routing` define the hook. On #30's 200-iteration Qiskit run, it reproduces the hand-computed result: the winner goes from 1.020 on training to 1.005 on held-out (#41).
-- **Compare** (`oe-bedrock compare arms.yaml --out DIR`). Runs named arms at equal budget, the same iterations and seeds, where arms differ only by config file and environment. Each winner is verified on held-out data.
+- **Nulls** (`oe-bedrock nulls INITIAL EVALUATOR [--seeds 0,1,2,3] [--replicates 4] [--bar-k 2] --out nulls.json`). The two numbers a held-out claim has to clear (#42):
+  - the **seed null**: the range of held-out means of programs that make no real change, the initial program included. The replicates come from the evaluator's optional `evaluate_null(program_path, seed, replicate)`, or else the initial program at shifted seeds;
+  - the **compute-matched bar**: best-of-k of the initial program at k times its cost, from the optional `evaluate_bar(program_path, seed, k)`.
+
+  `verify --nulls nulls.json` marks each program above or inside the null, and above, inside or below each bar. The bar verdict uses a paired 95% interval over the same seeds. `qiskit_routing` defines both hooks: transpiler seed + 100·(r+1) for the null, and the fewest-CZ output over k seeds for the bar.
+- **Compare** (`oe-bedrock compare arms.yaml --out DIR`). Runs named arms at equal budget, the same iterations and seeds, where arms differ only by config file and environment. An arm with `kind: bestofn` makes the same number of LLM calls as independent samples from the initial program, with no population (`oe-bedrock bestofn`). Each winner is verified on held-out data.
 
   One table per arm, mean ± sd over seeds:
   - best training score and held-out score;
-  - verified rate;
+  - the winners' held-out metrics listed under `report:` (default `cpu_ratio`, shown when the evaluator returns it);
+  - verified rate, and with `nulls:` the share of winners above the seed null and above each bar;
   - LLM calls and $, and $ per verified improvement;
   - duplicate rate and repeat-failure rate.
 

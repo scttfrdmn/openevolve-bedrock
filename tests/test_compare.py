@@ -76,15 +76,22 @@ iterations: 12
 seeds: [0]
 verify_seeds: [0, 1]
 report: [true_score, not_returned]
+nulls: nulls.json
 arms:
   evolve: {{}}
   best_of_n: {{kind: bestofn}}
 """)
+    n = subprocess.run([sys.executable, "-m", "openevolve_bedrock", "nulls", str(STANDIN / "initial_program.py"),
+                        str(STANDIN / "evaluator.py"), "--seeds", "0,1", "--out", str(tmp_path / "nulls.json")],
+                       capture_output=True, text=True, env={**os.environ}, timeout=300)
+    assert n.returncode == 0, n.stderr[-2000:]
     r = subprocess.run([sys.executable, "-m", "openevolve_bedrock", "compare", str(tmp_path / "arms.yaml"),
                         "--out", str(tmp_path / "out")], capture_output=True, text=True, env={**os.environ},
                        timeout=600)
     assert r.returncode == 0, r.stderr[-2000:]
     s = json.loads((tmp_path / "out" / "results.json").read_text())
+    assert all(a["above_null_rate"] is not None and a["above_bar_rate"] == {} for a in s["arms"].values())
+    assert "> null" in r.stdout
     assert s["arms"]["best_of_n"]["calls"][0] == s["arms"]["evolve"]["calls"][0] == 12
     assert s["arms"]["best_of_n"]["heldout"][0] is not None
     for a in s["arms"].values():                       # a held-out metric of each winner, per arm

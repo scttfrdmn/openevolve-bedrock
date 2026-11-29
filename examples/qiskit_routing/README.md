@@ -74,7 +74,9 @@ With the same seeds against level 2, at 4 seeds, on the earlier 157-circuit set:
 Single-seed nulls range from 0.983 to 1.009, about 10× tighter than Kissat's.
 Best-of-2 is the compute-matched bar: under the 2× CPU cap, an evolved pipeline
 has to beat about 1.016 on heldout. Otherwise running level 2 twice does as
-well.
+well. `oe-bedrock nulls` (#42) measures it at seeds 0–3 as 1.0138 at 1.77× CPU,
+with per-seed values 1.009–1.024; best-of-3 is 1.0220 at 2.58×. Its four
+seed-shifted null replicates have means 0.988–0.994.
 
 ## Result (issue #30)
 

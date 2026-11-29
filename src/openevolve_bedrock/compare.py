@@ -27,6 +27,7 @@ The arms file::
     pricing: pricing.yaml                   # optional, for $ columns
     verify_seeds: [0, 1, 2, 3]              # optional; needs evaluate_heldout in the evaluator
     report: [cpu_ratio]                     # optional; held-out metrics of each winner to tabulate
+    nulls: nulls.json                       # optional; from `oe-bedrock nulls` at verify_seeds (#42)
     env: {QISKIT_EVAL_JOBS: "10"}           # optional, for every arm
     arms:
       stock: {}
@@ -45,6 +46,8 @@ keys, so that's the only safe way to vary them. Every run logs each evaluation's
 - **verified:** the winner passed held-out correctness and beat the initial program's held-out mean;
 - **report** metrics: the winner's mean over held-out seeds of each metric named in ``report``
   (default ``[cpu_ratio]``); a column appears only if some winner's evaluator returned it;
+- **> null**, **> best-of-k** (with ``nulls``): the share of runs whose winner is above the seed
+  null, and above each compute-matched bar (paired 95% interval clear of it);
 - **calls**, **llm_usd:** from the ledger;
 - **evals:** evaluation attempts;
 - **dup_rate:** the share of evaluations whose whitespace-normalised code was already evaluated in the run;
@@ -91,6 +94,8 @@ class RunResult:
     repeat_fail_rate: Optional[float] = None
     error: Optional[str] = None
     extra: Dict[str, float] = field(default_factory=dict)
+    above_null: Optional[bool] = None
+    bars: Dict[str, Optional[str]] = field(default_factory=dict)     # k -> above / inside / below
 
 
 def _norm_error(e: str) -> str:
@@ -172,6 +177,11 @@ def _one(spec: dict, root: Path, arm: str, armspec: dict, seed: int, initial_hel
         res.heldout, res.rejected = v.mean, v.rejected
         for key in spec.get("report", DEFAULT_REPORT):
             res.extra[key] = v.metric_mean(key)
+        if spec.get("nulls"):
+            from openevolve_bedrock import nulls
+            j = verify.judgements([v], nulls.load(spec["nulls"]), spec["verify_seeds"])[0]
+            res.above_null = j["above_null"]
+            res.bars = {k: (b or {}).get("verdict") for k, b in j["bars"].items()}
         res.verified = (not v.rejected) and initial_heldout is not None and v.mean is not None \
             and v.mean > initial_heldout
     return res
@@ -195,7 +205,7 @@ def _initial_heldout(spec: dict) -> Optional[float]:
 def run(arms_file: str, out_dir: str) -> dict:
     spec = yaml.safe_load(Path(arms_file).read_text())
     base = Path(arms_file).resolve().parent
-    for k in ("initial", "evaluator", "config", "pricing"):
+    for k in ("initial", "evaluator", "config", "pricing", "nulls"):
         if spec.get(k):
             spec[k] = str((base / spec[k]).resolve())
     for a in spec["arms"].values():
@@ -227,6 +237,13 @@ def run(arms_file: str, out_dir: str) -> dict:
             "repeat_fail_rate": ms([r.repeat_fail_rate for r in rs]),
             "report": {k: ms([r.extra.get(k) for r in rs]) for k in spec.get("report", DEFAULT_REPORT)},
         }
+        if spec.get("nulls"):
+            judged = [r for r in rs if r.above_null is not None]
+            summary["arms"][arm]["above_null_rate"] = (sum(r.above_null for r in judged) / len(judged)
+                                                       if judged else None)
+            summary["arms"][arm]["above_bar_rate"] = {
+                k: (sum(r.bars.get(k) == "above" for r in rs) / len(rs) if rs else None)
+                for k in sorted({k for r in rs for k in r.bars})}
     summary["runs"] = [r.__dict__ for r in results]
     (root / "results.json").write_text(json.dumps(summary, indent=1, default=str))
     return summary
@@ -244,11 +261,21 @@ def table(summary: dict) -> str:
     keys = [k for k in dict.fromkeys(k for a in summary["arms"].values() for k in a.get("report", {}))
             if any(a["report"][k][0] is not None for a in summary["arms"].values() if k in a.get("report", {}))]
     lines[-1] += "".join(f" {k[:15]:>15}" for k in keys)
+    judged = any("above_null_rate" in a for a in summary["arms"].values())
+    bar_keys = sorted({k for a in summary["arms"].values() for k in a.get("above_bar_rate", {})})
+    if judged:
+        lines[-1] += f" {'> null':>7}" + "".join(f" {'> best-of-' + k:>12}" for k in bar_keys)
+
+    def pct(x):
+        return "—" if x is None else f"{x:.0%}"
     for arm, a in summary["arms"].items():
         vr = "—" if a["verified_rate"] is None else f"{a['verified_rate']:.0%}"
         upv = "—" if a["usd_per_verified"] is None else f"{a['usd_per_verified']:.3f}"
         lines.append(f"{arm:18} {a['runs']:>4} {f(a['best_train']):>17} {f(a['heldout']):>17} {vr:>8} "
                      f"{f(a['calls'], 0):>11} {f(a['llm_usd'], 3):>15} {upv:>10} {f(a['dup_rate'], 2):>13} "
                      f"{f(a['repeat_fail_rate'], 2):>13}"
-                     + "".join(f" {f(a['report'].get(k, (None, None)), 2):>15}" for k in keys))
+                     + "".join(f" {f(a['report'].get(k, (None, None)), 2):>15}" for k in keys)
+                     + ((f" {pct(a.get('above_null_rate')):>7}"
+                         + "".join(f" {pct(a.get('above_bar_rate', {}).get(k)):>12}" for k in bar_keys))
+                        if judged else ""))
     return "\n".join(lines)

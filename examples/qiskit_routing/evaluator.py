@@ -165,7 +165,8 @@ def run_jobs(program: str, job_list: list, check: bool, time_limit: dict | None)
     return [{**job_list[i], **merged[i]} for i in range(len(job_list))]
 
 
-def score(program_path: str, rows: list, run_seeds: list, check: bool, enforce_cpu: bool = True) -> dict:
+def score(program_path: str, rows: list, run_seeds: list, check: bool, enforce_cpu: bool = True,
+          detail: bool = False) -> dict:
     reason = check_source(Path(program_path).read_text())
     if reason:
         return {"combined_score": 0.0, "error": reason}
@@ -188,7 +189,7 @@ def score(program_path: str, rows: list, run_seeds: list, check: bool, enforce_c
     metrics = {"runs": len(results), "circuits": len(rows), "invalid": invalid, "inequivalent": inequivalent,
                "checked": checked, "timeouts": timeouts, "errors": len(errors),
                "cpu_ratio": cpu / ref_cpu, "eval_s": round(time.time() - t0, 1)}
-    if os.environ.get("QISKIT_EVAL_DETAIL"):
+    if detail or os.environ.get("QISKIT_EVAL_DETAIL"):
         metrics["detail"] = results
     fail = None
     if errors:
@@ -226,3 +227,52 @@ def evaluate(program_path: str) -> dict:
 def evaluate_heldout(program_path: str, seed: int = 0) -> dict:
     """The held-out circuits at one transpiler seed (the hook ``oe-bedrock verify`` calls, #41)."""
     return score(program_path, load_split("heldout"), [seed], check=True)
+
+
+NULL_SEED_SHIFT = 100
+
+
+def _seed_shifted(program_path: str, shift: int, tmp: str) -> str:
+    """The program with its transpiler seed shifted: the same pipeline, a different draw."""
+    f = Path(tmp) / f"shift{shift}.py"
+    f.write_text(Path(program_path).read_text() + f"""
+
+_unshifted_build_pass_manager = build_pass_manager
+
+
+def build_pass_manager(backend, seed):
+    return _unshifted_build_pass_manager(backend, seed + {shift})
+""")
+    return str(f)
+
+
+def evaluate_null(program_path: str, seed: int = 0, replicate: int = 0) -> dict:
+    """A seed-null replicate for ``oe-bedrock nulls`` (#42): the program at transpiler seed
+    ``seed + 100 * (replicate + 1)``, scored against level 2 at ``seed``. The README's
+    "null (level 2, seed + 100)" is replicate 0 of the initial program."""
+    with tempfile.TemporaryDirectory(prefix="qiskit-null-") as tmp:
+        return score(_seed_shifted(program_path, NULL_SEED_SHIFT * (replicate + 1), tmp),
+                     load_split("heldout"), [seed], check=True)
+
+
+def evaluate_bar(program_path: str, seed: int = 0, k: int = 2) -> dict:
+    """The compute-matched bar for ``oe-bedrock nulls`` (#42): the program run at k transpiler
+    seeds (``seed``, then ``seed + 100 * i``), keeping each circuit's output with the fewest CZ.
+    Its CPU is the sum over the k runs, so ``cpu_ratio`` is about k for level 2. Scored like
+    ``evaluate_heldout``; the CPU cap is not applied, since the bar is defined by its cost."""
+    rows = load_split("heldout")
+    ref = json.loads(reference_file().read_text())["runs"]
+    runs = []
+    with tempfile.TemporaryDirectory(prefix="qiskit-bar-") as tmp:
+        for i in range(k):
+            path = program_path if i == 0 else _seed_shifted(program_path, NULL_SEED_SHIFT * i, tmp)
+            m = score(path, rows, [seed], check=True, enforce_cpu=False, detail=True)
+            if m.get("error"):
+                return {**{x: v for x, v in m.items() if x != "detail"}, "error": f"bar run {i}: {m['error']}"}
+            runs.append({r["circuit"]: r for r in m["detail"]})
+    best = {c: min((rs[c] for rs in runs), key=lambda r: r["cz"]) for c in runs[0]}
+    cpu = sum(rs[c]["cpu_s"] for rs in runs for c in rs)
+    ref_cpu = sum(ref[f"{c}@{seed}"]["cpu_s"] for c in best) or 1.0
+    logs = [math.log((ref[f"{c}@{seed}"]["cz"] + 1) / (r["cz"] + 1)) for c, r in best.items()]
+    return {"combined_score": math.exp(sum(logs) / len(logs)), "cpu_ratio": cpu / ref_cpu, "k": k,
+            "circuits": len(best)}
