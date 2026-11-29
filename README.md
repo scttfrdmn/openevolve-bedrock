@@ -21,6 +21,11 @@ oe-bedrock run initial_program.py evaluator.py --config config.yaml --iterations
 oe-bedrock cost openevolve_output/ --pricing pricing.yaml --threshold 0.99
 ```
 
+Before spending on a run, read [docs/field-guide.md](docs/field-guide.md). On three mature
+systems (Kissat, Qiskit, KernelBench), measured here, nothing evolved beat the simple
+baseline. It covers how to measure headroom first, how to tell a gain from selection on
+noise, and what runs cost.
+
 ## What it does
 
 OpenEvolve's loop is unchanged: prompt sampler → weighted LLM ensemble →
