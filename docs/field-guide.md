@@ -47,7 +47,11 @@ with no population and no feedback (`kind: bestofn` in `oe-bedrock compare`).
   another: the same first attempt, repeated.
 
 - On L2-50, about 40% of independent samples found the rewrite, and the first did so within
-  3 samples on every seed. Best-of-N matched evolution at 63% of the cost.
+  3 samples on every seed. Best-of-N matched evolution at 63% of the cost. At 5 and 10 calls
+  over 10 more seeds, the two still tied: 10/10 runs found it for evolution, 9/10 for best-of-N.
+- On L2-50 the model decided it. Hits per best-of-N run tracked the number of Sonnet 5.5
+  calls (correlation 0.99). A fit gives about 0.79 per call for Sonnet and about 0 for Haiku 5.5
+  ([#45]). The 0.5/0.5 mix spent half its calls on a model that never found the rewrite.
 
 The loop does best where a good program takes several building steps. It adds nothing where
 the win is one step that a single sample often finds, whether a parameter change (Qiskit,
@@ -199,7 +203,7 @@ differently from their fault-free score from 1, 2 and 0 per seed to 0, 0 and 0.
 3. `oe-bedrock selftest`: 0 false accepts.
 4. `oe-bedrock nulls`: the null range and a compute-matched bar.
 5. The declared-space tuner on the obvious parameters, and best-of-N at small N
-   (`oe-bedrock bestofn`). If either reaches the bar or the bound, stop there.
+   (`oe-bedrock bestofn`), per model. If either reaches the bar or the bound, stop there.
 6. Then `oe-bedrock compare` with an evolution arm and a `bestofn` arm, at 3 or more seeds,
    with `nulls:`.
 7. Report the held-out mean against the null and the bar, with CPU or time cost, not the
