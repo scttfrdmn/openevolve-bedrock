@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `docs/field-guide.md`: using OpenEvolve well, with measured numbers. It covers what to expect, selection on noise, headroom checks before evolving, evaluator setup, costs and operational lessons. Every claim links to its issue (#40).
+- `examples/kernelbench/roofline.py`: per-problem headroom against a bound from measured copy bandwidth and fp32 matmul rate. On the RTX 5090 the level-2 median is 1.45×. `level2_50` is 122×; there evolution and best-of-N both reached about 100× the bar with one exact algebraic rewrite (#45).
+
+### Fixed
+- `oe-bedrock compare`: without `verify_seeds` the verified rate showed 0%. It is now blank, since nothing was verified.
+
 ## [0.3.0] - 2026-11-28
 
 ### Fixed

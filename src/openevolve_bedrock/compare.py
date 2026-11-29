@@ -230,7 +230,9 @@ def run(arms_file: str, out_dir: str) -> dict:
         summary["arms"][arm] = {
             "runs": len(rs), "failed_runs": sum(1 for r in results if r.arm == arm and r.error),
             "best_train": ms([r.best_train for r in rs]), "heldout": ms([r.heldout for r in rs]),
-            "verified_rate": verified / len(rs) if rs else None, "rejected": sum(r.rejected for r in rs),
+            # no held-out verification (no verify_seeds): nothing was verified or refuted, so no rate
+            "verified_rate": verified / len(rs) if rs and spec.get("verify_seeds") else None,
+            "rejected": sum(r.rejected for r in rs),
             "calls": ms([r.calls for r in rs]), "llm_usd": ms(usd) if usd else (None, None),
             "usd_per_verified": (sum(usd) / verified) if usd and verified else None,
             "evals": ms([r.evals for r in rs]), "dup_rate": ms([r.dup_rate for r in rs]),

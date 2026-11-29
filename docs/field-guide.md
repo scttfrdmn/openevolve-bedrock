@@ -13,8 +13,9 @@ method carries over.
 | Kissat restart and mode policy ([#13], [#28]) | 0.981 | seed nulls 0.92–1.00; bar 1.06 | inside the nulls |
 | Qiskit transpiler pipeline, 3 seeds ([#43], [#42]) | 1.0127 at 1.50× CPU | best of 2 seeds: 1.0138 at 1.77× CPU | level with the bar, not above it |
 | KernelBench L2-12, GEMM + multiply + LeakyReLU ([#29]) | 0.978 × `torch.compile` (1.12× eager) | `torch.compile` = 1.0 | 2% below |
+| KernelBench L2-50, ConvTranspose3d + scale + AvgPool + bias, 3 seeds ([#45]) | 101.5 ± 4.1 × the bar | best of eager / `torch.compile` = 1.0 (11.48 ms) | about 100× above, and so is best-of-N |
 
-On these three, nothing beat the simple baseline. They are mature, tuned systems, and the
+On the first three, nothing beat the simple baseline. They are mature, tuned systems, and the
 headroom measured before evolving was small:
 - **Kissat:** none beyond seed noise for restart policies (±5%). An oracle that switched
   whole modes by problem family reached 1.046 vs 0.988 held-out, but the evolved policies
@@ -22,6 +23,12 @@ headroom measured before evolving was small:
 - **Qiskit:** about 1–1.5%, most of it bought with compute ([#30]).
 - **KernelBench L2-12:** `torch.compile` already fuses the epilogue onto cuBLAS. The only
   room left was beating cuBLAS's fp32 GEMM on one shape ([#29]).
+
+L2-50 was picked for headroom before any LLM call. On the RTX 5090, its bar was 120× above a
+bound from measured memory bandwidth and matmul rate (`examples/kernelbench/roofline.py`,
+[#45]). Every winner used one exact rewrite that PyTorch doesn't do: a stride-2 transposed
+convolution followed by 2×2×2 average pooling is a single 2×2×2 convolution. The kernel then
+runs at about 80% of the memory bound.
 
 **The loop does add something over independent sampling.** Best-of-N means the same
 models, prompt and number of LLM calls, but every sample starts from the initial program,
@@ -31,6 +38,7 @@ with no population and no feedback (`kind: bestofn` in `oe-bedrock compare`).
 |---|---|---|---|
 | Qiskit, 3 seeds, 200 calls ([#43]) | 1.0127 ± 0.0020 | 1.0055 ± 0.0021 | calls; LLM $2.14 vs $2.06 per run |
 | KernelBench L2-12, 1 seed, 50 calls ([#43]) | 0.978 | 0.662 | calls; LLM $2.97 vs $0.86 |
+| KernelBench L2-50, 3 seeds, 50 calls ([#45]) | 101.5 ± 4.1 | 104.6 ± 2.6 | calls; LLM $2.38 vs $1.50 per run |
 
 - On Qiskit, evolution was ahead on every seed. Its winners raised Sabre trial counts
   past what a single sample proposes, at more CPU (1.50× vs 1.33× level 2).
@@ -38,9 +46,14 @@ with no population and no feedback (`kind: bestofn` in `oe-bedrock compare`).
   double-buffered SGEMM with stream-K. Best-of-N's kernels clustered within 0.03 of one
   another: the same first attempt, repeated.
 
-The loop does best where a good program takes several building steps. It adds least where
-the answer is one parameter change away. There, a tuner with no model does as well for
-less ([§3](#3-before-evolving-measure-the-headroom)).
+- On L2-50, about 40% of independent samples found the rewrite, and the first did so within
+  3 samples on every seed. Best-of-N matched evolution at 63% of the cost.
+
+The loop does best where a good program takes several building steps. It adds nothing where
+the win is one step that a single sample often finds, whether a parameter change (Qiskit,
+where a tuner with no model does as well, [§3](#3-before-evolving-measure-the-headroom)) or one
+insight (L2-50). Headroom and a loop advantage are different things: headroom says how much
+there is to find, best-of-N says whether finding it needs the loop.
 
 ## 2. The main failure: selection on noise
 
@@ -185,7 +198,8 @@ differently from their fault-free score from 1, 2 and 0 per seed to 0, 0 and 0.
 2. A held-out split and `evaluate_heldout`.
 3. `oe-bedrock selftest`: 0 false accepts.
 4. `oe-bedrock nulls`: the null range and a compute-matched bar.
-5. The declared-space tuner on the obvious parameters. If it reaches the bar, stop there.
+5. The declared-space tuner on the obvious parameters, and best-of-N at small N
+   (`oe-bedrock bestofn`). If either reaches the bar or the bound, stop there.
 6. Then `oe-bedrock compare` with an evolution arm and a `bestofn` arm, at 3 or more seeds,
    with `nulls:`.
 7. Report the held-out mean against the null and the bar, with CPU or time cost, not the
@@ -209,3 +223,4 @@ differently from their fault-free score from 1, 2 and 0 per seed to 0, 0 and 0.
 [#64]: https://github.com/scttfrdmn/openevolve-bedrock/issues/64
 [#68]: https://github.com/scttfrdmn/openevolve-bedrock/issues/68
 [#73]: https://github.com/scttfrdmn/openevolve-bedrock/issues/73
+[#45]: https://github.com/scttfrdmn/openevolve-bedrock/issues/45
