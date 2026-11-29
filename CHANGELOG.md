@@ -6,7 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-28
+
 ### Fixed
+- `oe-bedrock compare`: when the config's `checkpoint_interval` didn't divide the iteration count, the run's last iterations came after its last checkpoint, which is what `verify` reads, so they were never verified. `compare` now sets the interval to the iteration count in that case (#53).
 - `oe-bedrock verify` retries an evaluator failure on a held-out evaluation, and never counts it as a rejection. With injected faults it had rejected correct programs (#53, #47).
 - `examples/kissat`: a Kissat option the solver rejects no longer scores as a
   wrong answer. `KISSAT_EVAL_OPTIONS` is checked against the pinned Kissat's
@@ -22,6 +25,13 @@ All notable changes to this project are documented here. The format follows
   any OpenEvolve run with concurrent LLM calls on a model's first use.
 
 ### Added
+- `oe-bedrock nulls`: the two numbers a held-out claim has to clear (#42).
+  - **Seed null:** the range of held-out means of no-change programs, the initial program included. Replicates come from the evaluator's optional `evaluate_null(path, seed, replicate)`, or else the initial program at shifted seeds.
+  - **Compute-matched bar:** best-of-k of the initial program at k times its cost, from the optional `evaluate_bar(path, seed, k)`.
+  - `verify --nulls nulls.json` marks each program above or inside the null, and above, inside or below each bar by a paired 95% interval over the same seeds. `compare` takes `nulls:` and reports the shares.
+  - `qiskit_routing` defines both hooks. At held-out seeds 0–3: null range 0.988–1.000, best-of-2 1.0138 at 1.77× CPU, best-of-3 1.0220 at 2.58×.
+- `oe-bedrock bestofn` and `kind: bestofn` arms in `compare`: N independent samples on OpenEvolve's prompt for the initial program, with the same config, diff handling, evaluator and per-sample model draw as a run, and no population (#53, #43). On Qiskit at 3 seeds and 200 calls, evolution beat it on held-out by 0.007 (1.0127 vs 1.0055).
+- `compare`: the winners' held-out metrics as columns (`report:`, default `[cpu_ratio]`); arms run seed-major, so load drift falls on every arm alike (#53).
 - `oe-bedrock compare arms.yaml`: named arms at equal budget, the same iterations and seeds, differing only by config file and environment (#53).
   - Each winner is verified on held-out data. One table per arm, mean ± sd over seeds: best training score, held-out score, verified rate, LLM calls and $, $ per verified improvement, duplicate rate, and repeat-failure rate.
   - `OE_BEDROCK_OUTCOMES=1` logs every evaluation's outcome and whitespace-normalised code hash without changing the run. Outcome lines from fitness integrity carry the hash too.
@@ -248,6 +258,7 @@ All notable changes to this project are documented here. The format follows
   GPT-6.1 Sol on Mantle and `bedrock-runtime`; GPT-6.1 Sol cache writes and
   reads; one ensemble mixing Converse, Mantle and `bedrock-runtime` models.
 
-[Unreleased]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/scttfrdmn/openevolve-bedrock/releases/tag/v0.1.0

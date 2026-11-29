@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openevolve-bedrock"
-version = "0.2.0"
+version = "0.3.0"
 description = "Amazon Bedrock as the LLM backend for OpenEvolve (AlphaEvolve-class evolutionary coding), with a per-call cost ledger."
 readme = "README.md"
 license = "Apache-2.0"
