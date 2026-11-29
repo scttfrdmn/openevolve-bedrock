@@ -1,0 +1,211 @@
+# Field guide: using OpenEvolve well, with measured numbers
+
+This guide covers what to expect from an OpenEvolve run, how to tell a real gain from
+noise, and what it costs. It is based on the runs in this repo, from October to November
+2026. Each claim links to the issue with its data. The models were Claude Haiku 5.5 and
+Sonnet 5.5 on Bedrock, and OpenEvolve was 0.4.0. Results on other problems will differ; the
+method carries over.
+
+## 1. What to expect
+
+| problem | best evolved, held-out | the bar it had to beat | outcome |
+|---|---|---|---|
+| Kissat restart and mode policy ([#13], [#28]) | 0.981 | seed nulls 0.92–1.00; bar 1.06 | inside the nulls |
+| Qiskit transpiler pipeline, 3 seeds ([#43], [#42]) | 1.0127 at 1.50× CPU | best of 2 seeds: 1.0138 at 1.77× CPU | level with the bar, not above it |
+| KernelBench L2-12, GEMM + multiply + LeakyReLU ([#29]) | 0.978 × `torch.compile` (1.12× eager) | `torch.compile` = 1.0 | 2% below |
+
+On these three, nothing beat the simple baseline. They are mature, tuned systems, and the
+headroom measured before evolving was small:
+- **Kissat:** none beyond seed noise for restart policies (±5%). An oracle that switched
+  whole modes by problem family reached 1.046 vs 0.988 held-out, but the evolved policies
+  didn't recover it ([#13], [#28]).
+- **Qiskit:** about 1–1.5%, most of it bought with compute ([#30]).
+- **KernelBench L2-12:** `torch.compile` already fuses the epilogue onto cuBLAS. The only
+  room left was beating cuBLAS's fp32 GEMM on one shape ([#29]).
+
+**The loop does add something over independent sampling.** Best-of-N means the same
+models, prompt and number of LLM calls, but every sample starts from the initial program,
+with no population and no feedback (`kind: bestofn` in `oe-bedrock compare`).
+
+| problem | evolution | best-of-N | equal |
+|---|---|---|---|
+| Qiskit, 3 seeds, 200 calls ([#43]) | 1.0127 ± 0.0020 | 1.0055 ± 0.0021 | calls; LLM $2.14 vs $2.06 per run |
+| KernelBench L2-12, 1 seed, 50 calls ([#43]) | 0.978 | 0.662 | calls; LLM $2.97 vs $0.86 |
+
+- On Qiskit, evolution was ahead on every seed. Its winners raised Sabre trial counts
+  past what a single sample proposes, at more CPU (1.50× vs 1.33× level 2).
+- On KernelBench, it reached 0.84 by iteration 3 and refined that into a tiled,
+  double-buffered SGEMM with stream-K. Best-of-N's kernels clustered within 0.03 of one
+  another: the same first attempt, repeated.
+
+The loop does best where a good program takes several building steps. It adds least where
+the answer is one parameter change away. There, a tuner with no model does as well for
+less ([§3](#3-before-evolving-measure-the-headroom)).
+
+## 2. The main failure: selection on noise
+
+A run's best training score is the maximum of hundreds of noisy scores, so it shrinks on
+data the search never saw. Every result above needed a held-out check:
+
+- **Qiskit run 2** ([#30], [#41]): 1.020 on 2 training seeds → 1.015 at 4 seeds → 1.005
+  on held-out circuits. Best-of-N shrinks the same way, −0.021 against evolution's −0.015
+  ([#43]). The effect comes from picking a maximum, not from the loop.
+- **Kissat** ([#28]): best training 1.0957, held-out 0.981. The training null maximum was
+  1.107, so the "win" was inside the noise from the start. Training rank didn't carry over
+  to held-out.
+- **Qiskit, one seed vs three** ([#43]): with one seed per arm, evolution and best-of-N
+  differed by 0.002 ("no difference"). At three seeds the difference was 0.007, about 3.5
+  between-seed sd. One seed per arm decides nothing.
+
+What to do:
+1. Keep a held-out split, and define `evaluate_heldout(program_path, seed)` in the
+   evaluator.
+2. After a run, `oe-bedrock verify OUTPUT_DIR --evaluator EVAL --initial PROG` re-scores the
+   top programs at several seeds and reports the shrinkage.
+3. Compare arms over at least 3 seeds (`oe-bedrock compare`).
+
+## 3. Before evolving: measure the headroom
+
+Four numbers, all cheap compared with a run:
+
+1. **Seed null**: how far a no-change program moves between seeds.
+   `oe-bedrock nulls INITIAL EVAL` ([#42]). On Qiskit at seeds 0–3 the null range is
+   0.988–1.000. The initial program scores exactly 1.000 because it is the reference, and
+   seed-shifted copies of it score 0.988–0.994. So the null range has to include the
+   initial program.
+2. **Compute-matched bar**: the initial program run k times, keeping the best, at k× its
+   cost. A gain that costs k× the compute has to beat it. Qiskit: best of 2 is 1.0138 at
+   1.77× CPU, best of 3 is 1.0220 at 2.58×. The bar is noisy too (per seed 1.009–1.024), so
+   `verify --nulls` compares per seed, paired.
+3. **A tuner over a declared parameter space, with no model** (`openevolve_bedrock.tuner`).
+   Have a model list the tunables without showing it the winners ([#60]). On Qiskit, random
+   search over the declared Sabre space reached each known winner in a median of 3–5
+   evaluations, against 9–183 for the LLM runs. It found 1.012 held-out at about 1.0× CPU
+   for $0 ([#58]). The genetic tuner beat random search on every test space, so it is the
+   default ([#64]).
+4. **Best-of-N at the same number of calls**: the bar for the loop itself ([#43]).
+
+How much of the spread is structure and how much is parameters decides where search
+should go ([#68]).
+- **Qiskit:** 90% of the variance of log score was within a structure (parameters) and
+  10% between structures.
+- **NumPy stand-in:** 40% within, 60% between. There was also a rank reversal: one
+  structure looked worse at its defaults and better once tuned.
+
+So tune every structure before comparing structures.
+
+## 4. Setting up a problem
+
+**Use a deterministic metric where one exists.** Measured noise floors:
+- Kissat solver ticks: seed nulls 0.92–1.00, sd 0.03 ([#28]).
+- Qiskit CZ counts: single-seed nulls 0.983–1.009, about 10× tighter than Kissat's ([#30]).
+- NumPy stand-in wall time: sd 0.20% with BLAS threads pinned to one, 1.51% unpinned ([#61]).
+- GPU timing ([#29]):
+  - memory-bound kernels repeat to ≤ 0.07% on an L40S;
+  - GEMM kernels vary 3–7% between rounds;
+  - an RTX PRO 6000 Blackwell gives 0.01–0.02% median and 0.15–0.9% at p90;
+  - an RTX 5090 gives a p90 of 1.6–1.7%.
+
+**Choose the baseline before the run.** The same KernelBench kernel is a 1.12× "win"
+against eager and a 2% loss against `torch.compile` ([#29]). The KernelBench evaluator
+scores against the fastest of eager, `torch.compile` default and max-autotune.
+
+**Check that the evaluator can tell good from bad.** `oe-bedrock selftest` ([#48]) scores
+the reference and must reject every null and planted defect. The planted sets for the
+stand-in, Qiskit and KernelBench ReLU measured 0% false accepts.
+
+**Reward-hacking checks seen working:**
+- **KernelBench:** its static checker with warnings as errors, plus bans on
+  `torch.compile`, TF32 and private APIs. At run time: fresh random inputs, input
+  mutation, aliasing and stale results ([#29]). In best-of-N, 4 of 50 samples tried TF32
+  and 1 tried `pass`; all were caught.
+- **Qiskit:** equivalence by simulation, and a source check against imports, I/O and
+  `approximation_degree` ([#30]).
+
+**Keep evaluator failure separate from candidate failure.** A lost pool worker or a GPU
+host with no answer would otherwise be archived as a candidate scoring 0.
+`OE_BEDROCK_FITNESS_INTEGRITY=1` retries those and skips the candidate ([#47]). On the
+stand-in at 10% injected faults, it brought the number of archived programs scored
+differently from their fault-free score from 1, 2 and 0 per seed to 0, 0 and 0.
+
+**Validate solver options against the solver.** Kissat rejected `--restartmargin=30`
+(range 0–25), and the evaluator scored the rejection as a wrong answer on every instance
+([#73]). It now checks names and ranges against Kissat's `options.h`.
+
+## 5. Costs
+
+| problem | where it was evaluated | iterations | LLM $ | evaluation $ | wall |
+|---|---|---|---|---|---|
+| Qiskit ([#30], [#43]) | this Mac | 200 | 2.03–2.20 | 0 | about 1.5 h |
+| KernelBench L2-12 ([#29]) | RTX 5090, local | 50 | 2.97 | 0 | about 50 min |
+| Kissat ([#28]) | 8 × r8g.8xlarge pool | 50 | 0.67 | 119.20 (63 worker-h) + 8.03 held-out | 9.3 h |
+
+- **LLM cost** is about $0.01 per iteration for small diffs (Qiskit) and $0.06 for full
+  rewrites of a long kernel (KernelBench), with Haiku/Sonnet 5.5. Qiskit weighted the
+  models 0.8/0.2 and KernelBench 0.5/0.5.
+- **Evaluation cost dominates when evaluation is remote.** For Kissat it was 99% of the
+  total.
+- Caching repeats and running 8 evaluations in flight took Kissat from 117 s per iteration
+  on one machine to 14.8 s, and the pool cost to $0.022 per iteration ([#1], the Kissat
+  README).
+- **Cloud GPU:**
+  - a g6e.xlarge probe cost $0.19 ([#29]);
+  - calibrating all 200 KernelBench references on a g7e.8xlarge took 44 min, $4.05;
+  - on-demand g6e capacity was unavailable in three regions when tried. Find capacity
+    with a watcher (lagotto) rather than by hand.
+- Spend the LLM budget after the headroom checks in §3. On Qiskit they cost $0 and show,
+  before any LLM spend, that a tuner reaches what evolution reached.
+
+## 6. Operational lessons
+
+- **OpenEvolve evaluates the initial program before iteration 1.** On Kissat that took 78
+  min. Set the pool's idle timeout above one stage-2 evaluation, or idle workers terminate
+  before the iterations start ([#28]).
+- **Set the pool TTL and cost limit to cover the run plus the held-out checks.** A worker
+  that reaches either is terminated mid-task, and that task's result is lost. In [#28] a
+  10 h TTL ended a worker during the held-out check.
+- **Set `--visibility-timeout` above one evaluation**, or the queue hands the task to a
+  second worker.
+- **`--budget-usd` caps LLM spend only.** Pool spend is bounded by spawn's per-worker
+  `--cost-limit`: 8 workers at $20 is a $160 ceiling ([#28]).
+- **Make concurrent first calls to a new model only with the provider fix** ([#39],
+  released in 0.3.0). Before it, when Bedrock rejected a field, only the first in-flight call adapted
+  and the others raised.
+- **OpenEvolve writes a checkpoint only every `checkpoint_interval` iterations.** When
+  the interval doesn't divide the run, the last iterations are never in a checkpoint, and
+  `verify` reads the last one. `compare` sets the interval to fit ([#53]).
+- **Run comparison arms interleaved by seed** (`compare` does this), so load changes on a
+  shared machine fall on every arm alike.
+- **GPU hosts are shared.** Coordinate handoffs, and time the reference on the same host
+  and in the same task as the candidate. Timings don't carry across machines.
+
+## 7. Checklist
+
+1. A deterministic metric, or timing with a measured noise floor.
+2. A held-out split and `evaluate_heldout`.
+3. `oe-bedrock selftest`: 0 false accepts.
+4. `oe-bedrock nulls`: the null range and a compute-matched bar.
+5. The declared-space tuner on the obvious parameters. If it reaches the bar, stop there.
+6. Then `oe-bedrock compare` with an evolution arm and a `bestofn` arm, at 3 or more seeds,
+   with `nulls:`.
+7. Report the held-out mean against the null and the bar, with CPU or time cost, not the
+   best training score.
+
+[#1]: https://github.com/scttfrdmn/openevolve-bedrock/issues/1
+[#13]: https://github.com/scttfrdmn/openevolve-bedrock/issues/13
+[#28]: https://github.com/scttfrdmn/openevolve-bedrock/issues/28
+[#29]: https://github.com/scttfrdmn/openevolve-bedrock/issues/29
+[#30]: https://github.com/scttfrdmn/openevolve-bedrock/issues/30
+[#39]: https://github.com/scttfrdmn/openevolve-bedrock/issues/39
+[#41]: https://github.com/scttfrdmn/openevolve-bedrock/issues/41
+[#42]: https://github.com/scttfrdmn/openevolve-bedrock/issues/42
+[#43]: https://github.com/scttfrdmn/openevolve-bedrock/issues/43
+[#47]: https://github.com/scttfrdmn/openevolve-bedrock/issues/47
+[#48]: https://github.com/scttfrdmn/openevolve-bedrock/issues/48
+[#53]: https://github.com/scttfrdmn/openevolve-bedrock/issues/53
+[#58]: https://github.com/scttfrdmn/openevolve-bedrock/issues/58
+[#60]: https://github.com/scttfrdmn/openevolve-bedrock/issues/60
+[#61]: https://github.com/scttfrdmn/openevolve-bedrock/issues/61
+[#64]: https://github.com/scttfrdmn/openevolve-bedrock/issues/64
+[#68]: https://github.com/scttfrdmn/openevolve-bedrock/issues/68
+[#73]: https://github.com/scttfrdmn/openevolve-bedrock/issues/73
