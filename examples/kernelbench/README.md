@@ -56,6 +56,24 @@ The GPU run uses `docker run --network none` with only the work directory mounte
   - an in-place kernel ("output aliases an input");
   - the reference itself and a `torch.compile` wrapper, both statically.
 
+## Headroom screen (issue #45)
+
+`roofline.py` runs on the GPU host in the same container. It gives each problem a lower bound:
+the larger of (inputs + output + parameters) / measured copy bandwidth, and FLOPs /
+measured fp32 matmul rate, with TF32 off. Headroom is the bar divided by that bound.
+
+On the RTX 5090 (1,531 GB/s copy, 68.5 fp32 TFLOP/s), over the 174 problems where both
+`torch.compile` modes ran:
+- level 1: median headroom 1.05×; 20 of 74 at 2× or more;
+- level 2: median 1.45×; 43 of 100 at 2× or more.
+
+The largest gaps are ConvTranspose3d problems with 3 input channels and a pooling or
+normalisation epilogue. For example, `level2_50` has a bar of 11.5 ms against a bound of
+0.09 ms. There PyTorch writes a ~1 GB intermediate, which a fused kernel never has to.
+Elementwise, cumsum and pooling problems sit at 1.0–1.2×, with nothing left to win. 23
+problems OOM'd under `torch.compile` on 32 GB. Their bar is eager-only, so they are
+excluded here.
+
 ## Run
 
 ```bash
