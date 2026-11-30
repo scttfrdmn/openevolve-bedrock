@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `oe-bedrock bestofn` records the model each sample was drawn from (`model` in `samples.jsonl`). `compare` takes `hit: <score>` and reports per-model hit rates of best-of-N arms with 95% Wilson intervals. On L2-50 the per-model rate had only been inferred by a fit (#102, #45).
 - `examples/kernelbench/config_sonnet.yaml` and `config_haiku.yaml`: single-model configs for per-model arms. With Haiku only on L2-50, evolution reached the rewrite on every seed (107.5×), against best-of-N at 65.8 ± 30.9× (#45). On L2-12 at 3 seeds, evolution reached 0.960 ± 0.041 of the bar, against 0.649 for best-of-N with the mix and 0.660 with Sonnet only (#43).
 - `docs/field-guide.md`: using OpenEvolve well, with measured numbers. It covers what to expect, selection on noise, headroom checks before evolving, evaluator setup, costs and operational lessons. Every claim links to its issue (#40).
 - `examples/kernelbench/roofline.py`: per-problem headroom against a bound from measured copy bandwidth and fp32 matmul rate. On the RTX 5090 the level-2 median is 1.45×. `level2_50` is 122×; there evolution and best-of-N both reached about 100× the bar with one exact algebraic rewrite, at 50 calls and at 5–10 calls. Whether a call found it depended on the model: about 0.79 per call for Sonnet 5.5, about 0 for Haiku 5.5 (#45).
