@@ -346,6 +346,79 @@ def step_time_torch(cand, prob, n, d, rounds):
                       "cand_rounds": ms["cand"], "bar_rounds": ms["bar"], "info": info}))
 
 
+def step_torch_all(cand, prob, rounds):
+    """The torch route in one process: every check (shape, seed), then the timing at the timing
+    shape, reusing the compiled kernels. Three separate processes cost about 60 s of repeated
+    torch-neuronx start-up and compiles per candidate (smoke, 2026-11-30)."""
+    import numpy as np
+    import torch
+    import torch_neuronx  # noqa: F401
+    P = problem(prob)
+    out = {"ok": True, "checks": {}}
+    try:
+        k = load_candidate(cand)
+    except Refused as e:
+        print(json.dumps({"ok": False, "kind": "refused", "error": f"refused by the host guard: {e}"}))
+        return
+    except Exception as e:  # noqa: BLE001
+        print(json.dumps({"ok": False, "kind": "runtime" if isinstance(e, ImportError) else "compile",
+                          "error": f"{type(e).__name__}: {e}"[-1500:]}))
+        return
+    for (n, d), seed in P.CHECKS:
+        inp = P.inputs((n, d), seed)
+        t0 = time.time()
+        try:
+            y = k(*[torch.from_numpy(inp[a]).to("neuron") for a in P.ARG_NAMES])
+            y = (y[0] if isinstance(y, (tuple, list)) else y).cpu().numpy()
+        except Exception as e:  # noqa: BLE001
+            msg, tb = f"{type(e).__name__}: {e}", traceback.format_exc()
+            kind = "runtime" if isinstance(e, ImportError) or any(m in msg or m in tb for m in RUNTIME_MARKERS) \
+                else "compile"
+            print(json.dumps({"ok": False, "kind": kind, "error": msg[-1500:], "trace": tb[-1200:], **out}))
+            return
+        ref = P.reference(inp["x"], inp["w"])
+        rec = {"first_call_s": round(time.time() - t0, 2)}
+        if y.shape != ref.shape:
+            rec.update(correct=False, error=f"output shape {y.shape}, expected {ref.shape}")
+        else:
+            err = np.abs(y.astype(np.float64) - ref)
+            bad = ~np.isfinite(y) | (err > P.ATOL + P.RTOL * np.abs(ref))
+            rec.update(correct=not bool(bad.any()), max_abs_err=float(np.nanmax(err)), bad_elems=int(bad.sum()))
+            if bad.any():
+                rec["error"] = (f"wrong output at shape ({n}, {d}): {int(bad.sum())} elements outside tolerance, "
+                                f"max abs error {float(np.nanmax(err)):.3g}")
+        out["checks"][f"{n}x{d}_s{seed}"] = rec
+        if not rec["correct"]:
+            print(json.dumps({**out, "correct": False, "error": rec["error"]}))
+            return
+    n, d = P.TIMING_SHAPE
+    inp = P.inputs((n, d), 1)
+    x, w = (torch.from_numpy(inp[a]).to("neuron") for a in P.ARG_NAMES)
+    fns = {"cand": k, "copy": load_candidate(HERE / "problems" / "copy_kernel.py"),
+           "bar": torch.compile(P.torch_module().to("neuron"), backend="neuron", fullgraph=True, dynamic=False)}
+    info = {}
+    for role, f in fns.items():
+        t0 = time.time()
+        _sync(f(x, w))
+        info[f"{role}_first_s"] = round(time.time() - t0, 2)
+        _sync(f(x, w))
+    iters = int(os.environ.get("OE_TIME_ITERS", "50"))
+    ms = {r: [] for r in fns}
+    for role in ["cand", "bar", "bar", "cand", "cand", "bar"] * int(rounds) + ["copy"] * 3:
+        f = fns[role]
+        t0 = time.perf_counter()
+        for _ in range(iters):
+            y = f(x, w)
+        _sync(y)
+        ms[role].append((time.perf_counter() - t0) / iters * 1e3)
+    if min(ms["cand"]) > 200:
+        print(json.dumps({**out, "ok": False, "kind": "runtime", "error": "launch too slow, probably recompiling"}))
+        return
+    print(json.dumps({**out, "correct": True, "timer": "torch", "cand_ms": float(np.median(ms["cand"])),
+                      "bar_ms": float(np.median(ms["bar"])), "copy_ms": float(np.median(ms["copy"])),
+                      "cand_rounds": ms["cand"], "bar_rounds": ms["bar"], "copy_rounds": ms["copy"], "info": info}))
+
+
 def step_probe():
     out = {"python": sys.version.split()[0], "env": {k: os.environ.get(k) for k in
                                                        ("NEURON_RT_VISIBLE_CORES", "NEURON_LOGICAL_NC_CONFIG")}}
@@ -391,6 +464,21 @@ def evaluate(cand: str, meta: dict) -> dict:
     P = problem(prob)
     res = {"problem": prob, "steps": {}}
     tag = Path(cand).stem
+    if timer() == "torch":
+        res["timer"] = "torch"
+        cache = OE_HOME / "bar" / "neff-cache"
+        r = sub(["_torch_all", cand, prob, os.environ.get("OE_TIME_ROUNDS", "3")],
+                {"TORCH_NEURONX_NEFF_CACHE_DIR": str(cache)}, timeout=900)
+        res["steps"]["torch_all"] = {k: v for k, v in r.items() if k != "trace"}
+        if not r.get("ok"):
+            text = str(r.get("error", "")) + str(r.get("tail", ""))
+            runtime = r.get("kind") in ("runtime", "refused") or r.get("crash") is not None or \
+                any(m in text for m in RUNTIME_MARKERS)
+            return {**res, "correct": False, "combined_score": 0.0, **({"evaluator_failed": 1.0} if runtime else {}),
+                    "error": ("device/runtime failure: " if runtime else "compile or run failed: ") + text[-1200:]}
+        if not r.get("correct"):
+            return {**res, "correct": False, "combined_score": 0.0, "error": r.get("error", "wrong output")}
+        return {**res, **_scored(P, r)}
     neff = None
     for (n, d), seed in P.CHECKS:
         art = fresh_dir("art", tag, f"{n}x{d}s{seed}")
@@ -476,6 +564,8 @@ def main():
         return step_bar(*a[1:])
     if a and a[0] == "_time":
         return step_time(*a[1:])
+    if a and a[0] == "_torch_all":
+        return step_torch_all(*a[1:])
     if a and a[0] == "_time_torch":
         return step_time_torch(*a[1:])
     if a and a[0] == "_probe":
