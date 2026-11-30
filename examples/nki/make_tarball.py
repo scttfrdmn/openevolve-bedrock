@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import subprocess
 import sys
+import urllib.parse
 import tarfile
 from pathlib import Path
 
@@ -25,20 +26,27 @@ HERE = Path(__file__).resolve().parent
 FILES = ["oe_runner.py", "eval_worker.py", "guard.py", "problems", "smoke", "wheels"]
 
 
-NRTPY = "nrtpy==2.35.33+d2725ccb"         # matches SDK 2.33.1's runtime-lib 2.35.33
+NRTPY_VERSION = "2.35.33+d2725ccb"         # matches SDK 2.33.1's runtime-lib 2.35.33
+NRTPY_SHA256 = "d94a22ce88b07325188a365203fa7020b43bb0baaa79906ca0b2ea9b866007be"
 
 
 def fetch_nrtpy(dest: Path) -> None:
-    """Download AWS's nrtpy wheel for the box (Python 3.12, x86_64) from AWS's own index.
+    """Download AWS's nrtpy wheel for the box (Python 3.12, x86_64) from AWS's own index and check
+    it against a pinned sha256 (the index publishes none).
 
     The AWS Neuron Software License is non-transferable, so the wheel is fetched at build
     time for our own account's use and is never committed to this repository."""
+    import hashlib
+    import urllib.request
     dest.mkdir(parents=True, exist_ok=True)
     if any(dest.glob("nrtpy-*cp312*.whl")):
         return
-    subprocess.run([sys.executable, "-m", "pip", "download", "-q", "--no-deps", "--only-binary=:all:",
-                    "--platform", "linux_x86_64", "--python-version", "3.12", "--implementation", "cp",
-                    "--index-url", "https://pip.repos.neuron.amazonaws.com", "--dest", str(dest), NRTPY], check=True)
+    name = f"nrtpy-{NRTPY_VERSION}-cp312-cp312-linux_x86_64.whl"
+    url = "https://pip.repos.neuron.amazonaws.com/nrtpy/" + urllib.parse.quote(name)
+    data = urllib.request.urlopen(url, timeout=120).read()
+    if hashlib.sha256(data).hexdigest() != NRTPY_SHA256:     # the index publishes no hashes: pinned here
+        raise RuntimeError(f"{name}: sha256 does not match the pinned {NRTPY_SHA256}")
+    (dest / name).write_bytes(data)
 
 
 def build(out_dir: Path, with_nrtpy: bool = True) -> Path:
