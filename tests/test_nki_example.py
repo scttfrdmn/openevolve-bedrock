@@ -159,6 +159,7 @@ def test_static_check_accepts_the_initial_program_and_the_smoke_kernels():
 
 def test_the_worker_classifies_a_missing_runtime_as_an_evaluator_failure(tmp_path, monkeypatch):
     monkeypatch.setenv("OE_HOME", str(tmp_path))
+    monkeypatch.setenv("OE_TIMER", "nrtpy")
     w = _load("eval_worker_t", EX / "runner" / "eval_worker.py")
     monkeypatch.setattr(w, "sub", lambda *a, **k: {"ok": False, "kind": "runtime", "compiled": True,
                                                    "error": "ImportError: nki.runtime is not available"})
@@ -172,6 +173,7 @@ def test_the_worker_classifies_a_missing_runtime_as_an_evaluator_failure(tmp_pat
 
 def test_the_worker_scores_bar_over_candidate_and_reports_the_roofline(tmp_path, monkeypatch):
     monkeypatch.setenv("OE_HOME", str(tmp_path))
+    monkeypatch.setenv("OE_TIMER", "nrtpy")
     w = _load("eval_worker_s", EX / "runner" / "eval_worker.py")
     neff = tmp_path / "k.neff"
     neff.write_text("x")
@@ -221,6 +223,7 @@ def test_the_timer_is_chosen_once_and_kept(tmp_path, monkeypatch):
 
 def test_a_host_guard_refusal_is_an_evaluator_failure_not_a_score(tmp_path, monkeypatch):
     monkeypatch.setenv("OE_HOME", str(tmp_path))
+    monkeypatch.setenv("OE_TIMER", "nrtpy")
     w = _load("eval_worker_ref", EX / "runner" / "eval_worker.py")
     monkeypatch.setattr(w, "sub", lambda *a, **k: {"ok": False, "kind": "refused", "error": "refused by the host guard"})
     r = w.evaluate(str(EX / "initial_program.py"), {"problem": "rmsnorm"})
@@ -233,3 +236,22 @@ def test_the_worker_environment_carries_no_aws_credentials(env, monkeypatch):
     r = _load("oe_runner_env", EX / "runner" / "oe_runner.py")
     e = r.device_env(0)
     assert not any(k.startswith("AWS_") for k in e)
+
+
+def test_the_torch_route_is_one_process_and_scores_bar_over_candidate(tmp_path, monkeypatch):
+    monkeypatch.setenv("OE_HOME", str(tmp_path))
+    monkeypatch.setenv("OE_TIMER", "torch")
+    w = _load("eval_worker_torch", EX / "runner" / "eval_worker.py")
+    calls = []
+
+    def fake(args, env=None, timeout=0):
+        calls.append(args[0])
+        return {"ok": True, "correct": True, "cand_ms": 0.47, "bar_ms": 1.35, "copy_ms": 0.42}
+    monkeypatch.setattr(w, "sub", fake)
+    r = w.evaluate(str(EX / "initial_program.py"), {"problem": "rmsnorm"})
+    assert calls == ["_torch_all"] and r["combined_score"] == pytest.approx(1.35 / 0.47)
+    assert r["roofline_fraction"] == pytest.approx(0.42 / 0.47) and r["timer"] == "torch"
+    monkeypatch.setattr(w, "sub", lambda *a, **k: {"ok": True, "correct": False, "error": "wrong output at shape"})
+    assert w.evaluate(str(EX / "initial_program.py"), {})["combined_score"] == 0.0
+    monkeypatch.setattr(w, "sub", lambda *a, **k: {"ok": False, "crash": 1, "tail": "Segmentation fault"})
+    assert w.evaluate(str(EX / "initial_program.py"), {})["evaluator_failed"] == 1.0

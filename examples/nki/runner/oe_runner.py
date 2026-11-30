@@ -337,8 +337,8 @@ def cmd_smoke(a):
 def cmd_probe(_):
     """Host-only, no device: versions, imports, the nrtpy API, and the smoke kernel on the NKI
     simulator. Safe to run outside a slot. Result to <root>/out/probe/<ts>.json."""
-    env = {**os.environ, "OE_HOME": str(OE_HOME), "NEURON_LOGICAL_NC_CONFIG": "2",
-           "TMPDIR": str(OE_HOME / "tmp")}
+    env = {**device_env(0), "NEURON_LOGICAL_NC_CONFIG": "2"}       # LD_LIBRARY_PATH for nrtpy, no AWS_*
+    env.pop("NEURON_RT_VISIBLE_CORES", None)                          # host-only: claims no core
     (OE_HOME / "tmp").mkdir(parents=True, exist_ok=True)
     p = subprocess.run([venv_python(), str(HERE / "eval_worker.py"), "_probe"], env=env, capture_output=True,
                        text=True, timeout=600)
