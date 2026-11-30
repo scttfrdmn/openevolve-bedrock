@@ -28,6 +28,7 @@ The arms file::
     verify_seeds: [0, 1, 2, 3]              # optional; needs evaluate_heldout in the evaluator
     report: [cpu_ratio]                     # optional; held-out metrics of each winner to tabulate
     nulls: nulls.json                       # optional; from `oe-bedrock nulls` at verify_seeds (#42)
+    hit: 50.0                               # optional; per-model hit rates of bestofn arms at this score (#102)
     env: {QISKIT_EVAL_JOBS: "10"}           # optional, for every arm
     arms:
       stock: {}
@@ -120,6 +121,32 @@ def run_stats(records: List[dict]) -> Dict[str, Optional[float]]:
             seen_err.add(e)
     return {"evals": len(first), "dup_rate": dups / len(first) if first else None,
             "repeat_fail_rate": repeats / fails if fails else None}
+
+
+def wilson(k: int, n: int, z: float = 1.96):
+    """95% Wilson score interval for k successes in n trials."""
+    if n == 0:
+        return (None, None)
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / d
+    return (max(0.0, c - h), min(1.0, c + h))
+
+
+def hit_rates(samples: List[dict], threshold: float) -> Dict[str, dict]:
+    """Per model: how many independent samples reached ``threshold`` (#102). Samples without a
+    recorded model are grouped under "unknown"."""
+    out: Dict[str, dict] = {}
+    for s in samples:
+        m = s.get("model") or "unknown"
+        d = out.setdefault(m, {"n": 0, "hits": 0})
+        d["n"] += 1
+        d["hits"] += int(float((s.get("metrics") or {}).get("combined_score") or 0.0) >= threshold)
+    for d in out.values():
+        d["rate"] = d["hits"] / d["n"] if d["n"] else None
+        d["ci95"] = wilson(d["hits"], d["n"])
+    return out
 
 
 def _config_for(base: Path, seed: int, out: Path, iterations: int) -> Path:
@@ -239,6 +266,13 @@ def run(arms_file: str, out_dir: str) -> dict:
             "repeat_fail_rate": ms([r.repeat_fail_rate for r in rs]),
             "report": {k: ms([r.extra.get(k) for r in rs]) for k in spec.get("report", DEFAULT_REPORT)},
         }
+        if spec.get("hit") is not None and (spec["arms"][arm] or {}).get("kind") == "bestofn":
+            samples = []
+            for r in rs:
+                f = root / arm / f"s{r.seed}" / "run" / "samples.jsonl"
+                if f.exists():
+                    samples += [json.loads(l) for l in f.read_text().splitlines() if l.strip()]
+            summary["arms"][arm]["hit_rates"] = hit_rates(samples, float(spec["hit"]))
         if spec.get("nulls"):
             judged = [r for r in rs if r.above_null is not None]
             summary["arms"][arm]["above_null_rate"] = (sum(r.above_null for r in judged) / len(judged)
@@ -280,4 +314,10 @@ def table(summary: dict) -> str:
                      + ((f" {pct(a.get('above_null_rate')):>7}"
                          + "".join(f" {pct(a.get('above_bar_rate', {}).get(k)):>12}" for k in bar_keys))
                         if judged else ""))
+    for arm, a in summary["arms"].items():
+        for model, h in (a.get("hit_rates") or {}).items():
+            lo, hi = h["ci95"]
+            rate = "—" if h["rate"] is None else f"{h['rate']:.1%}"
+            ci = "—" if lo is None else f"{lo:.1%}–{hi:.1%}"
+            lines.append(f"  {arm} hits >= threshold, {model}: {h['hits']}/{h['n']} = {rate} (95% {ci})")
     return "\n".join(lines)

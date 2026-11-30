@@ -31,7 +31,7 @@ LLM calls run ``OE_BEDROCK_BESTOFN_CONCURRENCY`` at a time (default 4); evaluati
 ``evaluator.parallel_evaluations`` at a time, as in the run, so timing-based scores see the
 same load. The output directory has the layout ``verify`` and ``compare`` read: one
 checkpoint (``checkpoints/checkpoint_<N>/programs/*.json``) and ``best/``. Each sample's outcome
-is a line in ``samples.jsonl``.
+is a line in ``samples.jsonl``, with the model it was drawn from (``model``).
 """
 
 from __future__ import annotations
@@ -45,6 +45,16 @@ from pathlib import Path
 from typing import Optional
 
 CONCURRENCY_ENV = "OE_BEDROCK_BESTOFN_CONCURRENCY"
+
+
+def _model_name(model) -> str:
+    """The model id of an ensemble member (OpenEvolve's LLMInterface implementations keep it in
+    ``model``; ours in ``model`` too)."""
+    for attr in ("model", "name", "model_name"):
+        v = getattr(model, attr, None)
+        if isinstance(v, str):
+            return v
+    return type(model).__name__
 
 
 def _child(cfg, parent: str, response: str):
@@ -124,8 +134,12 @@ async def _run(initial_program: str, evaluation_file: str, config: Optional[str]
             async with llm_gate:
                 if seed is not None:
                     ens.random_state.seed(_iteration_seed(seed, i))   # no await between this and the draw
-                resp = await ens.generate_with_context(system_message=prompt["system"],
-                                                       messages=[{"role": "user", "content": prompt["user"]}])
+                # the ensemble's own weighted draw, made here so the sample records its model (#102);
+                # reading ens.last_usage afterwards isn't safe with several calls in flight
+                model = ens._sample_model()
+                rec["model"] = _model_name(model)
+                resp = await model.generate_with_context(prompt["system"],
+                                                         [{"role": "user", "content": prompt["user"]}])
             code, why = _child(cfg, parent_code, resp)
             if code is None:
                 rec["error"] = why

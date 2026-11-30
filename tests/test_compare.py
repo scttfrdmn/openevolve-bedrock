@@ -77,6 +77,7 @@ seeds: [0]
 verify_seeds: [0, 1]
 report: [true_score, not_returned]
 nulls: nulls.json
+hit: 1.0
 arms:
   evolve: {{}}
   best_of_n: {{kind: bestofn}}
@@ -101,6 +102,10 @@ arms:
     run = tmp_path / "out" / "best_of_n" / "s0" / "run"
     samples = [json.loads(l) for l in (run / "samples.jsonl").read_text().splitlines()]
     assert sorted(x["i"] for x in samples) == list(range(1, 13))
+    assert all(x["model"] == "oeb-fake" for x in samples)            # each sample records its model (#102)
+    h = s["arms"]["best_of_n"]["hit_rates"]["oeb-fake"]
+    assert h["n"] == 12 and 0 <= h["hits"] <= 12 and h["ci95"][0] <= h["rate"] <= h["ci95"][1]
+    assert "hit_rates" not in s["arms"]["evolve"] and "hits >= threshold, oeb-fake" in r.stdout
     progs = [json.loads(f.read_text()) for f in (run / "checkpoints" / "checkpoint_12" / "programs").glob("*.json")]
     root = [p for p in progs if p.get("parent_id") is None]
     assert len(root) == 1 and all(p["parent_id"] == root[0]["id"] for p in progs if p is not root[0])
@@ -136,3 +141,14 @@ def test_without_heldout_the_verified_rate_is_blank_not_zero(tmp_path, monkeypat
     assert s["arms"]["a"]["verified_rate"] is None and s["arms"]["a"]["best_train"] == (2.0, 0.0)
     row = compare.table(s).splitlines()[-1]
     assert "0%" not in row
+
+
+def test_hit_rates_group_by_model_with_wilson_intervals():
+    samples = [{"model": "a", "metrics": {"combined_score": v}} for v in (0.0, 60.0, 99.0, 10.0)] + \
+              [{"model": "b", "metrics": {"combined_score": 70.0}}, {"error": "no diff"}]
+    h = compare.hit_rates(samples, 50.0)
+    assert h["a"]["hits"] == 2 and h["a"]["n"] == 4 and h["a"]["rate"] == 0.5
+    assert h["b"] == {"n": 1, "hits": 1, "rate": 1.0, "ci95": compare.wilson(1, 1)}
+    assert h["unknown"]["n"] == 1 and h["unknown"]["hits"] == 0
+    lo, hi = compare.wilson(2, 150)                      # Haiku on L2-50 (#45): 2 of 150
+    assert 0.002 < lo < 0.013 < hi < 0.05
