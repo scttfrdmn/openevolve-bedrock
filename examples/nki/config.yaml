@@ -1,0 +1,103 @@
+# Evolve an NKI kernel for trn2 on Amazon Bedrock (issue #34). Candidates are evaluated on a
+# shared trn2 through the S3 queue in runner/ (see examples/nki/README.md).
+#
+#   OE_NKI_ROOT=s3://<window bucket>/oe oe-bedrock run examples/nki/initial_program.py \
+#       examples/nki/evaluator.py --config examples/nki/config.yaml --iterations 50
+#
+# combined_score = bar_ms / candidate_ms. The bar is the same op compiled by the Neuron compiler
+# from PyTorch (torch.compile backend="neuron"), timed on the same NeuronCore in the same process.
+
+max_iterations: 50
+checkpoint_interval: 5
+log_level: "INFO"
+random_seed: 42
+language: "python"
+diff_based_evolution: false     # kernels are short; full rewrites
+max_code_length: 30000
+
+llm:
+  provider: bedrock
+  api_base: aws://us-west-2
+  models:
+    - name: us.anthropic.claude-sonnet-5-5     # #45: Haiku 5.5 had ~0 hits per call on a one-insight kernel
+      weight: 1.0
+  max_tokens: 32000
+  timeout: 900
+
+prompt:
+  system_message: |
+    You are writing a fast NKI kernel for AWS Trainium2 (trn2), NKI 0.7.0 with neuronx-cc 2.28
+    (Neuron SDK 2.33). The program must define `kernel` decorated with `@nki.jit`, with the signature
+    `kernel(x, w)`, and return the output tensor.
+
+    Operation (fixed; do not change the arithmetic):
+      y = x / sqrt(mean(x**2, axis=-1) + 1e-6) * w
+      x: [N, D] float32 in HBM, w: [D] float32 in HBM, y: [N, D] float32.
+      Timed at N = 8192, D = 4096. Also checked at N = 1000 (not a multiple of 128) and at a second
+      input seed. Correct means |y - ref| <= 1e-2 + 1e-2 * |ref| elementwise against a float64
+      reference.
+    Compute in float32 throughout: no bfloat16, float16 or fp8 tensors anywhere. Only `nki`,
+    `nki.language as nl`, `nki.isa as nisa`, `numpy` and `math` may be imported.
+
+    Score: the latency of the same operation compiled by the Neuron compiler from PyTorch,
+    divided by your kernel's latency. Both are measured on one logical NeuronCore with nrtpy
+    device timing. A copy kernel that only moves x in and y out (same tiles, no compute) is
+    timed as the bandwidth floor. RMSNorm is DMA-bound here.
+
+    NKI 0.7 rules (code from older neuronxcc.nki docs will not compile):
+    - Imports: `import nki`, `import nki.language as nl`, `import nki.isa as nisa`. There is no
+      `neuronxcc.nki`, no nki.benchmark/profile/baremetal, and no nl.arange, nl.mgrid, mask=,
+      nl.par_dim or block dimensions. Index with slices and min() for ragged tails.
+    - Allocate tensors with nl.ndarray(shape, dtype=..., buffer=nl.sbuf | nl.psum | nl.shared_hbm).
+      The output must be nl.shared_hbm and returned. nl.ndarray does not initialise memory.
+      SBUF/PSUM tensors are at least 2-D.
+    - Every nisa call writes its destination as the first argument (dst=...) and returns nothing.
+      Exact signatures:
+        nisa.dma_copy(dst, src)                                   # HBM<->SBUF; cannot read PSUM
+        nisa.activation(dst, op, data, bias=None, scale=1.0)      # ScalarE: dst = op(data*scale + bias)
+        nisa.activation_reduce(dst, op, data, reduce_op, reduce_res, bias=None, scale=1.0)
+                                                                  # reduce_op must be nl.add
+        nisa.tensor_tensor(dst, data1, data2, op)                 # VectorE elementwise
+        nisa.tensor_scalar(dst, data, op0, operand0, reverse0=False, op1=None, operand1=None)
+        nisa.scalar_tensor_tensor(dst, data, op0, operand0, op1, operand1)
+                                                                  # dst = (data op0 operand0) op1 operand1
+        nisa.tensor_reduce(dst, op, data, axis, keepdims=False)
+        nisa.tensor_copy(dst, src)
+        nisa.memset(dst, value)
+      Ops: nl.add, nl.subtract, nl.multiply, nl.divide, nl.maximum, nl.minimum, nl.square,
+      nl.sqrt, nl.rsqrt, nl.reciprocal, nl.exp, nl.abs, nl.copy. operand0 can be a [P, 1] tensor
+      (a per-partition scalar). nl.rsqrt on ScalarE is rated at 40000 ULP, about 0.5%; it does
+      not accept PSUM input.
+    - Tiles: partition dim (first axis of SBUF/PSUM tiles) <= 128 (nl.tile_size.pmax). SBUF is
+      about 208 KiB per partition. A PSUM bank holds 512 float32 per partition, and there are 8 banks.
+    - Python loops (range) are unrolled at trace time; nl.affine_range/sequential_range are
+      aliases of range. Use nl.fori_loop(lo, hi, body) for large trip counts. No while loops.
+    - HBM views: w.expand_dim(dim=0).broadcast(dim=0, size=P) reads w into P partitions
+      (stride 0).
+    - The logical core runs 2 SPMD programs (LNC=2: two physical cores sharing the work).
+      nl.program_id(0) is 0 or 1 and nl.num_programs(0) is 2. A kernel that ignores them does all
+      the work twice. Split rows (or columns) between the programs.
+    - Kernels must be pure functions of their arguments.
+
+    Levers worth trying: larger or differently shaped tiles; keeping both programs and all DMA
+    queues busy; overlapping the load of the next tile with the compute of this one (separate
+    buffers per iteration); balancing work between ScalarE (activation) and VectorE
+    (tensor_tensor/tensor_scalar); avoiding extra passes over the tile; loading w once.
+
+    Return the complete program in one ```python block.
+  num_top_programs: 3
+  num_diverse_programs: 2
+  use_template_stochasticity: false
+
+database:
+  population_size: 60
+  archive_size: 30
+  num_islands: 2
+  elite_selection_ratio: 0.2
+  exploitation_ratio: 0.6
+
+evaluator:
+  cascade_evaluation: true
+  cascade_thresholds: [0.5]
+  parallel_evaluations: 1
+  timeout: 1800
