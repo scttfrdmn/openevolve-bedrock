@@ -169,7 +169,9 @@ def device_env(core: int) -> dict:
     for b in (OE_HOME / "venv" / "bin", DLAMI_VENV / "bin"):    # nki runs neuronx-cc from PATH
         if str(b) not in path.split(":"):
             path = f"{b}:{path}"
-    return {**os.environ, "PATH": path, "LD_LIBRARY_PATH": ld, "NEURON_RT_VISIBLE_CORES": str(core),
+    # the worker executes LLM-written code: no AWS credentials or config in its environment
+    base = {k: v for k, v in os.environ.items() if not k.startswith(("AWS_", "BOTO"))}
+    return {**base, "PATH": path, "LD_LIBRARY_PATH": ld, "NEURON_RT_VISIBLE_CORES": str(core),
             "TMPDIR": str(tmp),
             "NEURON_COMPILE_CACHE_URL": str(cache), "NEURON_CC_FLAGS": os.environ.get("NEURON_CC_FLAGS", ""),
             "OE_HOME": str(OE_HOME), "PYTHONDONTWRITEBYTECODE": "1"}
@@ -232,6 +234,10 @@ def cmd_setup(_):
     (mine / "oe_dlami.pth").write_text(f"import site; site.addsitedir({str(site)!r})\n")
     for d in ("tmp", "neff-cache", "logs", "work"):
         (OE_HOME / d).mkdir(parents=True, exist_ok=True)
+    import zipfile                         # nrtpy (AWS's wheel, bundled): unpacked into the private venv only
+    for whl in sorted((HERE / "wheels").glob("nrtpy-*cp312*.whl")):
+        zipfile.ZipFile(whl).extractall(mine)
+        log(f"setup: unpacked {whl.name} into the private venv")
     p = subprocess.run([str(venv / "bin" / "python"), "-c", "import nki, numpy; print('nki', nki.__name__)"],
                        capture_output=True, text=True, env=device_env(0))
     log("setup:", (p.stdout + p.stderr).strip()[-500:])
@@ -291,25 +297,40 @@ def cmd_serve(a):
 
 
 def cmd_smoke(a):
-    """One known-good and one known-bad kernel through the full path, results to out/smoke/."""
+    """A known-good and a known-bad kernel through the full path. Tries nrtpy (device timing) first,
+    then torch-neuronx launches, and keeps the first timer that passes in $OE_HOME/timer.json, so a
+    run never mixes timers. Results to out/smoke/."""
     store = Store(ROOT)
-    gen = f"smoke-{int(time.time())}"                    # fresh each time: S3 keeps old markers
-    for name in ("good", "bad"):
-        src = HERE / "smoke" / f"{name}.py"
-        store.put_file(f"in/{gen}/{name}.py", src)
-        store.put_text(f"in/{gen}/{name}.json", json.dumps({"problem": "rmsnorm"}))
-    a.until = dt.datetime.fromtimestamp(time.time() + 25 * 60, dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
-    a.once = True
-    a.exclusive_chip = False
-    cmd_serve(a)
-    def result(name):
-        f = OE_HOME / "work" / gen / f"{name}.result.json"
-        return json.loads(f.read_text()) if f.exists() else {}
-    good, bad = result("good"), result("bad")
+    a.once, a.exclusive_chip = True, False
+    timer_file = OE_HOME / "timer.json"
+    OE_HOME.mkdir(parents=True, exist_ok=True)
+    tried, good, bad, gen = {}, {}, {}, ""
+    timers = [os.environ["OE_TIMER"]] if os.environ.get("OE_TIMER") in ("nrtpy", "torch") else ["nrtpy", "torch"]
+    for t in timers:
+        timer_file.write_text(json.dumps({"timer": t}))
+        gen = f"smoke-{t}-{int(time.time())}"                # fresh each time: S3 keeps old markers
+        for name in ("good", "bad"):
+            store.put_file(f"in/{gen}/{name}.py", HERE / "smoke" / f"{name}.py")
+            store.put_text(f"in/{gen}/{name}.json", json.dumps({"problem": "rmsnorm"}))
+        a.until = dt.datetime.fromtimestamp(time.time() + 25 * 60, dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+        cmd_serve(a)
+
+        def result(name):
+            f = OE_HOME / "work" / gen / f"{name}.result.json"
+            return json.loads(f.read_text()) if f.exists() else {}
+        good, bad = result("good"), result("bad")
+        tried[t] = {"good": good.get("combined_score"), "error": str(good.get("error", ""))[:300]}
+        if good.get("correct") and good.get("combined_score", 0) > 0:
+            break
     ok = bool(good.get("correct")) and good.get("combined_score", 0) > 0 and not bad.get("correct", True)
-    log(f"smoke {'PASSED' if ok else 'FAILED'}: good {good.get('combined_score')} {good.get('error', '')[:120]} | "
-        f"bad correct={bad.get('correct')} {bad.get('error', '')[:120]}")
-    store.put_text("out/smoke/summary.json", json.dumps({"passed": ok, "gen": gen, "good": good, "bad": bad}))
+    chosen = json.loads(timer_file.read_text())["timer"] if ok else None
+    if not ok:
+        timer_file.unlink(missing_ok=True)
+    log(f"smoke {'PASSED' if ok else 'FAILED'} (timer {chosen}); tried {json.dumps(tried)[:600]}")
+    log(f"  good {good.get('combined_score')} {str(good.get('error', ''))[:120]} | bad correct={bad.get('correct')} "
+        f"{str(bad.get('error', ''))[:120]}")
+    store.put_text("out/smoke/summary.json", json.dumps({"passed": ok, "timer": chosen, "tried": tried, "gen": gen,
+                                                         "good": good, "bad": bad}))
     return 0 if ok else 1
 
 

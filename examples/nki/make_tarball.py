@@ -21,7 +21,7 @@ import tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-FILES = ["oe_runner.py", "eval_worker.py", "problems", "smoke"]
+FILES = ["oe_runner.py", "eval_worker.py", "guard.py", "problems", "smoke", "wheels"]
 
 
 def build(out_dir: Path) -> Path:

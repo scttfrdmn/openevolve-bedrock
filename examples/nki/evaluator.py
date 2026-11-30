@@ -25,7 +25,6 @@ Environment:
 
 from __future__ import annotations
 
-import ast
 import json
 import os
 import time
@@ -35,45 +34,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 _GEN = os.environ.get("OE_NKI_GEN") or f"g{int(time.time())}-{uuid.uuid4().hex[:6]}"
 
-FORBIDDEN_NAMES = {"open", "exec", "eval", "compile", "__import__", "globals", "locals", "vars",
-                   "getattr", "setattr", "delattr", "input", "breakpoint"}
-FORBIDDEN_MODULES = {"os", "sys", "subprocess", "socket", "importlib", "builtins", "ctypes", "pathlib",
-                     "shutil", "pickle", "time", "threading", "multiprocessing", "torch", "torch_neuronx",
-                     "torch_xla", "jax", "boto3", "requests", "urllib"}
-ALLOWED_TOP = {"nki", "neuronxcc", "numpy", "math", "functools", "itertools", "typing", "__future__"}
-
-
 def check_source(code: str) -> str | None:
-    """Reason the candidate is rejected before it reaches the device, or None."""
-    try:
-        tree = ast.parse(code)
-    except SyntaxError as e:
-        return f"syntax error: {e}"
-    has_kernel = False
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
-            for n in names:
-                top = n.split(".")[0]
-                if top in FORBIDDEN_MODULES or top not in ALLOWED_TOP:
-                    return f"import of {n!r} is not allowed (NKI, NumPy and the standard math modules only)"
-        elif isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
-            return f"use of {node.id!r} is not allowed"
-        elif isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr not in ("__init__",):
-            return f"dunder attribute {node.attr!r} is not allowed"
-        elif isinstance(node, ast.FunctionDef):
-            for d in node.decorator_list:
-                src = ast.unparse(d)
-                if "jit" in src or "baremetal" in src:
-                    has_kernel = True
-    if not has_kernel:
-        return "no @nki.jit kernel found"
-    low = [t for t in ("bfloat16", "float16", "float8", "fp8", "bf16", "fp16", "tfloat32") if t in code]
-    if low:                                              # the operation is fixed at float32 (#71)
-        return f"lower-precision dtype {low[0]!r} is not allowed: compute in float32"
-    if "def kernel" not in code and "KERNEL =" not in code:
-        return "the program must define the kernel as `kernel` (or set KERNEL = <your kernel>)"
-    return None
+    """Reason the candidate is rejected before it reaches the device, or None: the same guard the
+    trn2 host applies before executing it (runner/guard.py)."""
+    import sys
+    sys.path.insert(0, str(HERE / "runner"))
+    import guard
+    return guard.check(code)
 
 
 class _Queue:

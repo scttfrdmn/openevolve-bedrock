@@ -41,6 +41,30 @@ trn2: runner/oe_runner.py serve ──▶ compile, check, time ──▶ s3://<b
 - **Failures:** a compile error or a wrong answer is a candidate failure. A runtime, bar or
   timer failure is `evaluator_failed`, which is never archived as a score.
 
+## Timing routes
+
+`smoke` picks one route per box and keeps it in `$OE_HOME/timer.json`, so a run never mixes them:
+1. **nrtpy** (preferred). Kernels are launched from NumPy and timed in nrtpy `mode="device"`
+   (device trace timestamps). The DLAMI venv has no nrtpy, so the tarball bundles AWS's
+   `nrtpy-2.35.33` cp312 wheel. That version ships with SDK 2.33.1's runtime-lib 2.35.33. `setup`
+   unpacks it into the private venv only.
+2. **torch** (fallback). Kernels, bar and copy kernel are all launched on `device="neuron"` tensors.
+   Each is timed by host wall clock over 30 launches, then `torch.neuron.synchronize()`. Launch
+   overhead is included in all three.
+
+## Guard
+
+`runner/guard.py` runs on the Mac (stage 1) and again on the host before a candidate is executed.
+- **Imports:** `nki`, `nki.language`, `nki.isa` and `math` only.
+- **Refused outright:** classes, other decorators, names and attributes beginning with `_`,
+  `open`/`exec`/`eval`/`getattr`/..., system module names, strings containing `__`,
+  lower-precision dtypes, and `nl.shared_constant`.
+- **Host-side extra check:** every `nl.*`/`nisa.*` attribute must be in the module's `__all__`
+  and not itself a module.
+- **A refusal on the host is `evaluator_failed`.** The Mac-side check should have caught it, so
+  it means a bypass, never a score.
+- **No AWS credentials:** the worker runs with no `AWS_*` variables in its environment.
+
 ## The shared box
 
 The runner enforces the box's rules itself:
