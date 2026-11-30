@@ -40,11 +40,22 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OE_HOME = Path(os.environ.get("OE_HOME", "/home/ubuntu/agent-oe"))
 BASE_ENV = {"NEURON_PLATFORM_TARGET_OVERRIDE": "trn2",
-            "NEURON_LOGICAL_NC_CONFIG": os.environ.get("OE_LNC", "2"),   # the box runs LNC=2; compile to match
-            "NKI_DISABLE_TRACE_CACHE": "1"}
+            "NEURON_LOGICAL_NC_CONFIG": os.environ.get("OE_LNC", "2")}  # the box runs LNC=2; compile to match
 RUNTIME_MARKERS = ("NRT", "nrt_", "NEURON_RT", "Failed to allocate", "core is in use", "device or resource busy",
                    "Resource temporarily unavailable", "nrtpy", "nki.runtime is not available", "libnrt")
 STEP_TIMEOUT_S = int(os.environ.get("OE_STEP_TIMEOUT_S", "420"))
+
+
+def timer() -> str:
+    """'nrtpy' (NumPy launches, device timing) or 'torch' (torch-neuronx launches, host timing with a
+    sync). Chosen once per box by `smoke` and kept in $OE_HOME/timer.json, so a run never mixes them."""
+    forced = os.environ.get("OE_TIMER", "auto")
+    if forced in ("nrtpy", "torch"):
+        return forced
+    f = OE_HOME / "timer.json"
+    if f.exists():
+        return json.loads(f.read_text())["timer"]
+    return "nrtpy" if importlib.util.find_spec("nrtpy") else "torch"
 
 
 def problem(name: str):
@@ -91,7 +102,19 @@ def fresh_dir(*parts) -> Path:
 # ------------------------------------------------------------------ steps (fresh processes)
 
 
+class Refused(Exception):
+    """The candidate failed the host-side guard; it is never executed."""
+
+
 def load_candidate(path):
+    sys.path.insert(0, str(HERE))
+    import guard
+    import nki
+    import nki.isa
+    import nki.language
+    reason = guard.check(Path(path).read_text(), {"nki": nki, "nki.language": nki.language, "nki.isa": nki.isa})
+    if reason:
+        raise Refused(reason)
     spec = importlib.util.spec_from_file_location("candidate", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -116,15 +139,28 @@ def step_shape(cand, prob, n, d, seed, art, mode="check"):
         k = load_candidate(cand)
         inp = P.inputs((int(n), int(d)), int(seed))
         t0 = time.time()
-        out = k(inp["x"], inp["w"])
+        if timer() == "torch":
+            import torch
+            import torch_neuronx  # noqa: F401
+            dev = [torch.from_numpy(inp[a]).to("neuron") for a in P.ARG_NAMES]
+            out = k(*dev)
+            out = (out[0] if isinstance(out, (tuple, list)) else out).cpu().numpy()
+        else:
+            os.environ["NKI_DISABLE_TRACE_CACHE"] = "1"
+            out = k(inp["x"], inp["w"])
         t1 = time.time()
+    except Refused as e:
+        print(json.dumps({"ok": False, "kind": "refused", "error": f"refused by the host guard: {e}"}))
+        return
     except Exception as e:  # noqa: BLE001
         msg = f"{type(e).__name__}: {e}"
         tb = traceback.format_exc()
         # a kernel that compiled (kernel.neff exists) and then failed to run is the runtime's problem
         # unless the message is the candidate's own (e.g. an assertion in its Python)
         compiled = bool(glob.glob(f"{art}/**/*.neff", recursive=True))
-        kind = "runtime" if any(m in msg or m in tb for m in RUNTIME_MARKERS) else "compile"
+        # candidates' imports are guarded, so a missing module is the environment's fault
+        kind = "runtime" if isinstance(e, ImportError) or any(m in msg or m in tb for m in RUNTIME_MARKERS) \
+            else "compile"
         if compiled and kind != "runtime" and "NCCError" not in msg:
             kind = "run"
         print(json.dumps({"ok": False, "kind": kind, "compiled": compiled, "error": msg[-1500:], "trace": tb[-1500:]}))
@@ -256,6 +292,60 @@ def step_time(neffs_json, prob, n, d, rounds):
                       "cand_rounds": p50["cand"], "bar_rounds": p50["bar"], "info": info}))
 
 
+def _sync(y):
+    """Wait for all launched work: torch.neuron.synchronize() (documented; torch_neuronx.synchronize is
+    the same). Fallback: reading one element of y blocks until the launch that wrote it, and in order
+    every earlier one, has finished."""
+    import torch
+    f = getattr(getattr(torch, "neuron", None), "synchronize", None)
+    if f is None:
+        try:
+            import torch_neuronx
+            f = getattr(torch_neuronx, "synchronize", None)
+        except ImportError:
+            f = None
+    if f is not None:
+        f()
+        return None
+    y = y[0] if isinstance(y, (tuple, list)) else y
+    return y.reshape(-1)[0].item()
+
+
+def step_time_torch(cand, prob, n, d, rounds):
+    """Host wall time per launch after warm-up, for candidate, bar and copy kernel launched the same
+    way (torch-neuronx), alternated A B B A A B. Launch overhead is in all three."""
+    import numpy as np
+    import torch
+    import torch_neuronx  # noqa: F401
+    P = problem(prob)
+    inp = P.inputs((int(n), int(d)), 1)
+    x, w = (torch.from_numpy(inp[a]).to("neuron") for a in P.ARG_NAMES)
+    fns = {"cand": load_candidate(cand), "copy": load_candidate(HERE / "problems" / "copy_kernel.py"),
+           "bar": torch.compile(P.torch_module().to("neuron"), backend="neuron", fullgraph=True, dynamic=False)}
+    info = {}
+    for role, f in fns.items():                       # warm-up: the first call compiles
+        t0 = time.time()
+        _sync(f(x, w))
+        info[f"{role}_first_s"] = round(time.time() - t0, 2)
+        _sync(f(x, w))
+    iters = int(os.environ.get("OE_TIME_ITERS", "30"))
+    ms = {r: [] for r in fns}
+    for role in ["cand", "bar", "bar", "cand", "cand", "bar"] * int(rounds) + ["copy"] * 3:
+        f = fns[role]
+        t0 = time.perf_counter()
+        for _ in range(iters):
+            y = f(x, w)
+        _sync(y)
+        ms[role].append((time.perf_counter() - t0) / iters * 1e3)
+    slow = {r: v for r, v in ms.items() if min(v) > 200}  # >200 ms per launch: it recompiles every call
+    if slow:
+        print(json.dumps({"ok": False, "error": f"launch too slow, probably recompiling per call: {slow}", "info": info}))
+        return
+    print(json.dumps({"ok": True, "timer": "torch", "cand_ms": float(np.median(ms["cand"])),
+                      "bar_ms": float(np.median(ms["bar"])), "copy_ms": float(np.median(ms["copy"])),
+                      "cand_rounds": ms["cand"], "bar_rounds": ms["bar"], "info": info}))
+
+
 def step_probe():
     out = {"python": sys.version.split()[0], "env": {k: os.environ.get(k) for k in
                                                        ("NEURON_RT_VISIBLE_CORES", "NEURON_LOGICAL_NC_CONFIG")}}
@@ -308,7 +398,9 @@ def evaluate(cand: str, meta: dict) -> dict:
         res["steps"][f"check_{n}x{d}_s{seed}"] = {k: v for k, v in r.items() if k != "trace"}
         if not r.get("ok"):
             text = str(r.get("error", "")) + str(r.get("tail", ""))
-            runtime = r.get("kind") == "runtime" or r.get("crash") == "timeout" or \
+            # a guard refusal on the host means the Mac-side check was bypassed or out of step:
+            # never archived as a score (evaluator_failed), as the box operator asked
+            runtime = r.get("kind") in ("runtime", "refused") or r.get("crash") == "timeout" or \
                 any(m in text for m in RUNTIME_MARKERS)
             return {**res, "correct": False, "combined_score": 0.0,
                     **({"evaluator_failed": 1.0} if runtime else {}),
@@ -317,10 +409,20 @@ def evaluate(cand: str, meta: dict) -> dict:
             return {**res, "correct": False, "combined_score": 0.0, "error": r.get("error", "wrong output")}
         if (n, d) == tuple(P.TIMING_SHAPE) and neff is None:
             neff = r.get("neff")
+    n, d = P.TIMING_SHAPE
+    res["timer"] = timer()
+    if res["timer"] == "torch":
+        cache = OE_HOME / "bar" / "neff-cache"
+        t = sub(["_time_torch", cand, prob, str(n), str(d), "2"], {"TORCH_NEURONX_NEFF_CACHE_DIR": str(cache)},
+                timeout=900)
+        res["steps"]["time"] = t
+        if not t.get("ok"):
+            return {**res, "correct": True, "combined_score": 0.0, "evaluator_failed": 1.0,
+                    "error": f"timing failed: {t.get('error') or t.get('tail')}"[:1500]}
+        return {**res, **_scored(P, t)}
     if not neff:
         return {**res, "correct": True, "combined_score": 0.0, "evaluator_failed": 1.0,
                 "error": "no NEFF found in NKI_ARTIFACTS_DIR after the timing-shape compile"}
-    n, d = P.TIMING_SHAPE
     bar_dir = OE_HOME / "bar" / f"{prob}_{n}x{d}"
     bar_file = bar_dir / "bar.json"
     bar = json.loads(bar_file.read_text()) if bar_file.exists() else None
@@ -355,10 +457,14 @@ def evaluate(cand: str, meta: dict) -> dict:
     if not t.get("ok"):
         return {**res, "correct": True, "combined_score": 0.0, "evaluator_failed": 1.0,
                 "error": f"timing failed: {t.get('error') or t.get('tail')}"[:1500]}
+    return {**res, **_scored(P, t)}
+
+
+def _scored(P, t):
     gbps = P.bytes_moved(P.TIMING_SHAPE) / (t["cand_ms"] * 1e-3) / 1e9
     extra = {"copy_ms": t["copy_ms"], "roofline_fraction": t["copy_ms"] / t["cand_ms"],
              "bar_roofline_fraction": t["copy_ms"] / t["bar_ms"]} if t.get("copy_ms") else {}
-    return {**res, "correct": True, "combined_score": t["bar_ms"] / t["cand_ms"], "candidate_ms": t["cand_ms"],
+    return {"correct": True, "combined_score": t["bar_ms"] / t["cand_ms"], "candidate_ms": t["cand_ms"],
             "bar_ms": t["bar_ms"], "candidate_GBps": gbps, **extra}
 
 
@@ -370,6 +476,8 @@ def main():
         return step_bar(*a[1:])
     if a and a[0] == "_time":
         return step_time(*a[1:])
+    if a and a[0] == "_time_torch":
+        return step_time_torch(*a[1:])
     if a and a[0] == "_probe":
         return step_probe()
     cand, meta, out = a[0], json.loads(a[1]), a[2]

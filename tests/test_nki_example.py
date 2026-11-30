@@ -131,7 +131,17 @@ def test_serve_stops_before_the_hard_stop(env, monkeypatch):
     ("import torch\n@nki.jit\ndef kernel(x):\n    return x\n", "import of 'torch'"),
     ("import nki\ndef kernel(x):\n    return x\n", "no @nki.jit"),
     ("import nki\n@nki.jit\ndef kernel(x):\n    return eval('x')\n", "'eval'"),
-    ("import nki\n@nki.jit\ndef kernel(x):\n    return x.__class__\n", "dunder"),
+    ("import nki\n@nki.jit\ndef kernel(x):\n    return x.__class__\n", "beginning with _"),
+    ("import numpy\nimport nki\n@nki.jit\ndef kernel(x):\n    return x\n", "import of 'numpy'"),
+    ("import typing\nimport nki\n@nki.jit\ndef kernel(x):\n    return x\n", "import of 'typing'"),
+    ("from math import *\nimport nki\n@nki.jit\ndef kernel(x):\n    return x\n", "import *"),
+    ("import nki\nimport nki.language as nl\n@nki.jit\ndef kernel(x):\n    return nl.shared_constant('/etc/passwd')\n",
+     "shared_constant"),
+    ("import nki\n@nki.jit\ndef kernel(x):\n    return nki.compiler\n", "nki.compiler"),
+    ("import nki\nclass A:\n    pass\n@nki.jit\ndef kernel(x):\n    return x\n", "top-level ClassDef"),
+    ("import nki\nimport functools\n@functools.cache\n@nki.jit\ndef kernel(x):\n    return x\n", "import of 'functools'"),
+    ("import nki\nprint(1)\n@nki.jit\ndef kernel(x):\n    return x\n", "top-level Expr"),
+    ("import nki\n@nki.jit\ndef kernel(x):\n    t = 'a__b'\n    return x\n", "'__'"),
     ("import nki\nimport nki.language as nl\n@nki.jit\ndef kernel(x):\n    t = nl.bfloat16\n    return x\n",
      "lower-precision"),
 ])
@@ -184,7 +194,8 @@ def test_tarball_has_the_runner_files(tmp_path):
     out = mt.build(tmp_path)
     names = tarfile.open(out).getnames()
     for f in ("oe-runner/oe_runner.py", "oe-runner/eval_worker.py", "oe-runner/problems/rmsnorm.py",
-              "oe-runner/problems/copy_kernel.py", "oe-runner/smoke/good.py", "oe-runner/smoke/bad.py"):
+              "oe-runner/problems/copy_kernel.py", "oe-runner/smoke/good.py", "oe-runner/smoke/bad.py",
+              "oe-runner/guard.py"):
         assert f in names, f
     assert not any("__pycache__" in n for n in names)
 
@@ -196,3 +207,29 @@ def test_a_wait_for_the_chip_gives_up_at_the_deadline(env, tmp_path):
     t = time.time()
     assert r.run_candidate(0, tmp_path / "c.py", {}, tmp_path / "o.json", 60, deadline=time.time() + 1) is None
     assert time.time() - t < 10
+
+
+def test_the_timer_is_chosen_once_and_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("OE_HOME", str(tmp_path))
+    monkeypatch.delenv("OE_TIMER", raising=False)
+    w = _load("eval_worker_timer", EX / "runner" / "eval_worker.py")
+    (tmp_path / "timer.json").write_text(json.dumps({"timer": "torch"}))
+    assert w.timer() == "torch"
+    monkeypatch.setenv("OE_TIMER", "nrtpy")
+    assert w.timer() == "nrtpy"
+
+
+def test_a_host_guard_refusal_is_an_evaluator_failure_not_a_score(tmp_path, monkeypatch):
+    monkeypatch.setenv("OE_HOME", str(tmp_path))
+    w = _load("eval_worker_ref", EX / "runner" / "eval_worker.py")
+    monkeypatch.setattr(w, "sub", lambda *a, **k: {"ok": False, "kind": "refused", "error": "refused by the host guard"})
+    r = w.evaluate(str(EX / "initial_program.py"), {"problem": "rmsnorm"})
+    assert r["evaluator_failed"] == 1.0 and "guard" in r["error"]
+
+
+def test_the_worker_environment_carries_no_aws_credentials(env, monkeypatch):
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAEXAMPLE")
+    monkeypatch.setenv("AWS_PROFILE", "aws")
+    r = _load("oe_runner_env", EX / "runner" / "oe_runner.py")
+    e = r.device_env(0)
+    assert not any(k.startswith("AWS_") for k in e)
