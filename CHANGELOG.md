@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `oe-bedrock remeasure COMPARE_DIR`: every arm's winner and the initial program re-scored fresh in one randomised, interleaved batch, through `evaluate_heldout` (or `evaluate` as a fresh re-timing). It reports per program, per arm (mean and sd over runs), and per pair of arms (difference with a Welch 95% interval). `compare` now records its resolved spec in results.json (#105).
+- `examples/kernelbench`: `evaluate_heldout(path, seed)`. Every input set (checks, stale check, timing) comes from a seed range the search never used. A GPU host whose `eval_kb.py` predates this gives `evaluator_failed`; re-run `prepare.py` (#105).
 - `oe-bedrock bestofn` records the model each sample was drawn from (`model` in `samples.jsonl`). `compare` takes `hit: <score>` and reports per-model hit rates of best-of-N arms with 95% Wilson intervals. On L2-50 the per-model rate had only been inferred by a fit (#102, #45).
 - `examples/kernelbench/config_sonnet.yaml` and `config_haiku.yaml`: single-model configs for per-model arms. With Haiku only on L2-50, evolution reached the rewrite on every seed (107.5×), against best-of-N at 65.8 ± 30.9× (#45). On L2-12 at 3 seeds, evolution reached 0.960 ± 0.041 of the bar, against 0.649 for best-of-N with the mix and 0.660 with Sonnet only (#43).
 - `docs/field-guide.md`: using OpenEvolve well, with measured numbers. It covers what to expect, selection on noise, headroom checks before evolving, evaluator setup, costs and operational lessons. Every claim links to its issue (#40).

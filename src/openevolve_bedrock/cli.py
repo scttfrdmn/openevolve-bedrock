@@ -37,7 +37,7 @@ import yaml
 
 from openevolve_bedrock import __version__, register
 from openevolve_bedrock import ledger as led
-from openevolve_bedrock import compare, nulls, selftest, stopping, verify
+from openevolve_bedrock import compare, nulls, remeasure, selftest, stopping, verify
 from openevolve_bedrock.ledger import DEFAULT_LEDGER_ENV, DEFAULT_LEDGER_NAME
 
 
@@ -387,6 +387,14 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("arms", help="arms.yaml (see openevolve_bedrock.compare)")
     q.add_argument("--out", default="compare_out")
 
+    rm = sub.add_parser("remeasure", help="re-score every arm's winner and the initial program fresh, interleaved")
+    rm.add_argument("compare_dir", help="an `oe-bedrock compare` output directory")
+    rm.add_argument("--seeds", default="0,1,2,3")
+    rm.add_argument("--repeats", type=int, default=1)
+    rm.add_argument("--evaluator", help="default: the one recorded in results.json")
+    rm.add_argument("--initial", help="default: the one recorded in results.json")
+    rm.add_argument("--json", action="store_true")
+
     b = sub.add_parser("bestofn", help="N independent samples from the initial program, no population (a control)")
     b.add_argument("initial_program")
     b.add_argument("evaluation_file")
@@ -467,6 +475,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_verify(args)
     if args.cmd == "nulls":
         return cmd_nulls(args)
+    if args.cmd == "remeasure":
+        register()
+        out = remeasure.run(args.compare_dir, [int(x) for x in args.seeds.split(",") if x.strip()], args.repeats,
+                            args.evaluator, args.initial)
+        print(json.dumps(out, default=str) if args.json else remeasure.table(out))
+        return 0
     if args.cmd == "bestofn":
         register()
         from openevolve_bedrock import bestofn

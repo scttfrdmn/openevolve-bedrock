@@ -281,6 +281,7 @@ def run(arms_file: str, out_dir: str) -> dict:
                 k: (sum(r.bars.get(k) == "above" for r in rs) / len(rs) if rs else None)
                 for k in sorted({k for r in rs for k in r.bars})}
     summary["runs"] = [r.__dict__ for r in results]
+    summary["spec"] = spec                          # resolved paths, for remeasure (#105)
     (root / "results.json").write_text(json.dumps(summary, indent=1, default=str))
     return summary
 

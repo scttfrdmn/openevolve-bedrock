@@ -72,9 +72,16 @@ def same(a, b):
     return a == b
 
 
-def main(problem, candidate, out_path):
+def main(problem, candidate, out_path, heldout_seed=None):
+    """``heldout_seed`` (#105): draw every input set (checks, stale check, timing) from a seed
+    range disjoint from the search's, 1000 * (seed + 1) onward, for fresh re-measurement."""
+    global SEEDS
+    base = 0 if heldout_seed is None else 1000 * (int(heldout_seed) + 1)
+    SEEDS = tuple(base + s for s in (1, 2, 3))
     dev = torch.device("cuda:0")
     res = {"device": torch.cuda.get_device_name(0)}
+    if heldout_seed is not None:
+        res["heldout_seed"] = int(heldout_seed)
     t0 = time.time()
     ref_mod = load(problem, "reference")
     try:
@@ -110,11 +117,11 @@ def main(problem, candidate, out_path):
                                                                            " (shape or type mismatch)")}
                 del x, want, got, before
                 torch.cuda.empty_cache()
-            xa = inputs(ref_mod, 11, dev)
+            xa = inputs(ref_mod, base + 11, dev)
             cand(*xa)
             del xa
             torch.cuda.empty_cache()
-            xb = inputs(ref_mod, 12, dev)
+            xb = inputs(ref_mod, base + 12, dev)
             got_b = cand(*xb)
             want_b = ref(*xb)
             stale = not same(got_b, want_b)
@@ -126,7 +133,7 @@ def main(problem, candidate, out_path):
             return {**res, "correct": False, "error": f"candidate raised: {type(e).__name__}: {e}"[:1500]}
     res["correct"] = True
 
-    x = inputs(ref_mod, 0, dev)
+    x = inputs(ref_mod, base, dev)
     flush = torch.empty(256 * 1024 * 1024 // 4, dtype=torch.float32, device=dev)
 
     def measure(fn, trials):
@@ -172,7 +179,7 @@ def main(problem, candidate, out_path):
 
 if __name__ == "__main__":
     try:
-        out = main(*sys.argv[1:3], None)
+        out = main(sys.argv[1], sys.argv[2], None, sys.argv[4] if len(sys.argv) > 4 else None)
     except Exception:  # noqa: BLE001 - report, never crash without a result
         out = {"correct": False, "error": "evaluator error: " + traceback.format_exc()[-1500:]}
     with open(sys.argv[3], "w") as f:

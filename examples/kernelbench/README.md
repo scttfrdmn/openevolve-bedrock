@@ -56,6 +56,13 @@ The GPU run uses `docker run --network none` with only the work directory mounte
   - an in-place kernel ("output aliases an input");
   - the reference itself and a `torch.compile` wrapper, both statically.
 
+## Held-out re-measurement (issue #105)
+
+`evaluate_heldout(path, seed)` reruns the checks and the timing on inputs drawn from seeds
+1000·(seed+1) and up. The search never uses those. `oe-bedrock verify` and `oe-bedrock remeasure`
+call it. After updating this repo, re-run `prepare.py` so the GPU host gets the new `eval_kb.py`;
+an old copy is refused rather than silently ignoring the seed.
+
 ## Headroom screen (issue #45)
 
 `roofline.py` runs on the GPU host in the same container. It gives each problem a lower bound:

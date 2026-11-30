@@ -110,7 +110,7 @@ def ssh(cmd: str, timeout: float, stdin: str | None = None) -> subprocess.Comple
                           capture_output=True, text=True, timeout=timeout)
 
 
-def run_remote(code: str) -> dict:
+def run_remote(code: str, heldout_seed: int | None = None) -> dict:
     name = f"cand-{uuid.uuid4().hex[:12]}.py"
     d = remote_dir()
     image = os.environ.get("KB_IMAGE", IMAGE)
@@ -118,7 +118,8 @@ def run_remote(code: str) -> dict:
     run = (f"cd ~/{d} && cat > cand/{name} && "
            f"timeout {int(os.environ.get('KB_TIMEOUT', 900))} docker run --rm --gpus all --ipc=host --network none "
            f"-u $(id -u):$(id -g) -e HOME=/tmp -e USER=oeb -e LOGNAME=oeb -v $PWD:$PWD -w $PWD {shlex.quote(image)} "
-           f"python eval_kb.py {prob} cand/{name} out/{name}.json >/dev/null 2>out/{name}.err; "
+           f"python eval_kb.py {prob} cand/{name} out/{name}.json"
+           f"{'' if heldout_seed is None else ' ' + str(int(heldout_seed))} >/dev/null 2>out/{name}.err; "
            f"cat out/{name}.json 2>/dev/null || tail -c 1500 out/{name}.err; rm -f cand/{name}")
     p = ssh(run, timeout=int(os.environ.get("KB_TIMEOUT", 900)) + 120, stdin=code)
     line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("{")), None)
@@ -128,21 +129,31 @@ def run_remote(code: str) -> dict:
     return json.loads(line)
 
 
-def evaluate(program_path: str) -> dict:
+def evaluate(program_path: str, heldout_seed: int | None = None) -> dict:
     code = Path(program_path).read_text()
     reason = check_source(code)
     if reason:
         return {"combined_score": 0.0, "error": reason}
     try:
-        r = run_remote(code)
+        r = run_remote(code, heldout_seed)
     except subprocess.TimeoutExpired:
         return {"combined_score": 0.0, "error": "GPU run timed out"}
     if not r.get("correct"):
         return {"combined_score": 0.0, "error": r.get("error", "incorrect"),
                 **({"evaluator_failed": 1.0} if r.get("evaluator_failed") else {})}
-    keys = ("speedup_vs_bar", "speedup_vs_eager", "candidate_ms", "bar_best_ms", "load_s", "eval_s")
+    keys = ("speedup_vs_bar", "speedup_vs_eager", "candidate_ms", "bar_best_ms", "load_s", "eval_s", "heldout_seed")
     out = {"combined_score": r["speedup_vs_bar"], **{k: r[k] for k in keys if k in r}}
     out["bar"] = {"eager": 0, "default": 1, "max-autotune": 2}.get(r.get("bar"), -1)   # numeric for OpenEvolve
+    return out
+
+
+def evaluate_heldout(program_path: str, seed: int = 0) -> dict:
+    """Fresh inputs from a seed range the search never used (#105), timed against the bar in the
+    same process, for ``oe-bedrock verify`` and ``remeasure``."""
+    out = evaluate(program_path, heldout_seed=seed)
+    if out.get("combined_score", 0) > 0 and "heldout_seed" not in out:
+        return {"combined_score": 0.0, "evaluator_failed": 1.0,
+                "error": "the GPU host's eval_kb.py predates held-out seeds: re-run prepare.py"}
     return out
 
 
