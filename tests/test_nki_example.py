@@ -193,7 +193,7 @@ def test_the_worker_scores_bar_over_candidate_and_reports_the_roofline(tmp_path,
 def test_tarball_has_the_runner_files(tmp_path):
     import tarfile
     mt = _load("make_tarball", EX / "make_tarball.py")
-    out = mt.build(tmp_path)
+    out = mt.build(tmp_path, with_nrtpy=False)          # no network in tests
     names = tarfile.open(out).getnames()
     for f in ("oe-runner/oe_runner.py", "oe-runner/eval_worker.py", "oe-runner/problems/rmsnorm.py",
               "oe-runner/problems/copy_kernel.py", "oe-runner/smoke/good.py", "oe-runner/smoke/bad.py",
@@ -255,3 +255,9 @@ def test_the_torch_route_is_one_process_and_scores_bar_over_candidate(tmp_path, 
     assert w.evaluate(str(EX / "initial_program.py"), {})["combined_score"] == 0.0
     monkeypatch.setattr(w, "sub", lambda *a, **k: {"ok": False, "crash": 1, "tail": "Segmentation fault"})
     assert w.evaluate(str(EX / "initial_program.py"), {})["evaluator_failed"] == 1.0
+
+
+def test_no_aws_neuron_binaries_are_committed():
+    import subprocess as sp
+    tracked = sp.run(["git", "ls-files", "examples/nki"], capture_output=True, text=True, cwd=ROOT).stdout
+    assert ".whl" not in tracked, "AWS Neuron wheels are licensed non-transferable; fetch them at build time"

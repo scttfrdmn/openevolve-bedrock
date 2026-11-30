@@ -17,3 +17,6 @@ examples/qiskit_routing/.cache/
 
 # examples/kernelbench prepare.py cache (KernelBench problems + checker, MIT, not committed)
 examples/kernelbench/.cache/
+
+# AWS Neuron wheels are licensed non-transferable: fetched at tarball build time, never committed
+examples/nki/runner/wheels/

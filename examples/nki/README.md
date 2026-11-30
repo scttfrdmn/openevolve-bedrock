@@ -45,9 +45,11 @@ trn2: runner/oe_runner.py serve ──▶ compile, check, time ──▶ s3://<b
 
 `smoke` picks one route per box and keeps it in `$OE_HOME/timer.json`, so a run never mixes them:
 1. **nrtpy** (preferred). Kernels are launched from NumPy and timed in nrtpy `mode="device"`
-   (device trace timestamps). The DLAMI venv has no nrtpy, so the tarball bundles AWS's
-   `nrtpy-2.35.33` cp312 wheel. That version ships with SDK 2.33.1's runtime-lib 2.35.33. `setup`
-   unpacks it into the private venv only.
+   (device trace timestamps). The DLAMI venv has no nrtpy, so `make_tarball.py` downloads AWS's
+   `nrtpy-2.35.33` cp312 wheel from pip.repos.neuron.amazonaws.com into the tarball. That version
+   ships with SDK 2.33.1's runtime-lib 2.35.33. The wheel is under the AWS Neuron Software
+   License, which is non-transferable, so it is never committed here. `setup` unpacks it into the
+   private venv only.
 2. **torch** (fallback). Kernels, bar and copy kernel are all launched on `device="neuron"` tensors.
    Each is timed by host wall clock over 30 launches, then `torch.neuron.synchronize()`. Launch
    overhead is included in all three.

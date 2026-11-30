@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -24,8 +25,26 @@ HERE = Path(__file__).resolve().parent
 FILES = ["oe_runner.py", "eval_worker.py", "guard.py", "problems", "smoke", "wheels"]
 
 
-def build(out_dir: Path) -> Path:
+NRTPY = "nrtpy==2.35.33+d2725ccb"         # matches SDK 2.33.1's runtime-lib 2.35.33
+
+
+def fetch_nrtpy(dest: Path) -> None:
+    """Download AWS's nrtpy wheel for the box (Python 3.12, x86_64) from AWS's own index.
+
+    The AWS Neuron Software License is non-transferable, so the wheel is fetched at build
+    time for our own account's use and is never committed to this repository."""
+    dest.mkdir(parents=True, exist_ok=True)
+    if any(dest.glob("nrtpy-*cp312*.whl")):
+        return
+    subprocess.run([sys.executable, "-m", "pip", "download", "-q", "--no-deps", "--only-binary=:all:",
+                    "--platform", "linux_x86_64", "--python-version", "3.12", "--implementation", "cp",
+                    "--index-url", "https://pip.repos.neuron.amazonaws.com", "--dest", str(dest), NRTPY], check=True)
+
+
+def build(out_dir: Path, with_nrtpy: bool = True) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
+    if with_nrtpy:
+        fetch_nrtpy(HERE / "runner" / "wheels")
     out = out_dir / "oe-runner.tar.gz"
 
     def clean(ti):
@@ -33,7 +52,8 @@ def build(out_dir: Path) -> Path:
 
     with tarfile.open(out, "w:gz") as t:
         for f in FILES:
-            t.add(HERE / "runner" / f, arcname=f"oe-runner/{f}", filter=clean)
+            if (HERE / "runner" / f).exists():
+                t.add(HERE / "runner" / f, arcname=f"oe-runner/{f}", filter=clean)
     return out
 
 
