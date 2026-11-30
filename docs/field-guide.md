@@ -38,22 +38,32 @@ with no population and no feedback (`kind: bestofn` in `oe-bedrock compare`).
 |---|---|---|---|
 | Qiskit, 3 seeds, 200 calls ([#43]) | 1.0127 ± 0.0020 | 1.0055 ± 0.0021 | calls; LLM $2.14 vs $2.06 per run |
 | KernelBench L2-12, 1 seed, 50 calls ([#43]) | 0.978 | 0.662 | calls; LLM $2.97 vs $0.86 |
+| KernelBench L2-12, 3 seeds, 50 calls ([#43]) | 0.960 ± 0.041 | 0.649 ± 0.017; Sonnet only 0.660 ± 0.003 | calls; LLM $2.97 vs $0.86 / $1.65 |
 | KernelBench L2-50, 3 seeds, 50 calls ([#45]) | 101.5 ± 4.1 | 104.6 ± 2.6 | calls; LLM $2.38 vs $1.50 per run |
 
 - On Qiskit, evolution was ahead on every seed. Its winners raised Sabre trial counts
   past what a single sample proposes, at more CPU (1.50× vs 1.33× level 2).
-- On KernelBench, it reached 0.84 by iteration 3 and refined that into a tiled,
+- On KernelBench L2-12, it reached 0.84 by iteration 3 and refined that into a tiled,
   double-buffered SGEMM with stream-K. Best-of-N's kernels clustered within 0.03 of one
   another: the same first attempt, repeated.
+- At 3 seeds, evolution passed 0.9 on every seed, at iterations 21–34. None of 300 best-of-N
+  samples did, with either the mix or Sonnet 5.5 alone. A stronger model per call doesn't
+  replace the loop when the gain takes many building steps.
 
 - On L2-50, about 40% of independent samples found the rewrite, and the first did so within
   3 samples on every seed. Best-of-N matched evolution at 63% of the cost. At 5 and 10 calls
   over 10 more seeds, the two still tied: 10/10 runs found it for evolution, 9/10 for best-of-N.
 - On L2-50 the model decided it. Hits per best-of-N run tracked the number of Sonnet 5.5
   calls (correlation 0.99). A fit gives about 0.79 per call for Sonnet and about 0 for Haiku 5.5
-  ([#45]). The 0.5/0.5 mix spent half its calls on a model that never found the rewrite.
+  ([#45]). The 0.5/0.5 mix spent half its calls on a model that rarely found the rewrite.
+- **With Haiku alone, the loop did help.** Haiku found the full rewrite in 2 of 150 single
+  calls. Evolution with Haiku reached it on every seed by iteration 4–8: 107.5 ± 4.1× against
+  best-of-N's 65.8 ± 30.9×, at $0.27 per run. That is about 1/5.5 the cost of Sonnet's one-shot
+  result ([#45]). The loop pays where the model is weak or cheap, as well as where the gain
+  takes many steps.
 
-The loop does best where a good program takes several building steps. It adds nothing where
+The loop does best where a good program takes several building steps, or where a cheap model
+finds the key step only rarely. It adds nothing where
 the win is one step that a single sample often finds, whether a parameter change (Qiskit,
 where a tuner with no model does as well, [§3](#3-before-evolving-measure-the-headroom)) or one
 insight (L2-50). Headroom and a loop advantage are different things: headroom says how much
