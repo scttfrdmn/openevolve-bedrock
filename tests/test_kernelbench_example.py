@@ -68,7 +68,7 @@ def test_comments_mentioning_torch_compile_are_fine():
 ])
 def test_remote_result_becomes_metrics(monkeypatch, tmp_path, remote, want):
     monkeypatch.setattr(ev, "check_source", lambda code: None)
-    monkeypatch.setattr(ev, "run_remote", lambda code: remote)
+    monkeypatch.setattr(ev, "run_remote", lambda code, heldout_seed=None: remote)
     prog = tmp_path / "p.py"
     prog.write_text(KERNEL)
     m = ev.evaluate(str(prog))
@@ -93,3 +93,25 @@ def test_config_loads():
     cfg = load_config(str(EXAMPLE / "config.yaml"))
     assert cfg.evaluator.parallel_evaluations == 1 and cfg.evaluator.cascade_evaluation
     assert "Blackwell" in cfg.prompt.system_message
+
+
+def test_heldout_passes_the_seed_to_the_host_and_refuses_an_old_host(monkeypatch, tmp_path):
+    monkeypatch.setattr(ev, "check_source", lambda code: None)
+    monkeypatch.setenv("KB_PROBLEM", "level2/12_Gemm_Multiply_LeakyReLU")
+    monkeypatch.setenv("KB_HOST", "gpu")
+    cmds = []
+
+    def fake_ssh(cmd, timeout, stdin=None):
+        cmds.append(cmd)
+        res = {"correct": True, "speedup_vs_bar": 0.9, "candidate_ms": 2.0, "bar_best_ms": 1.8}
+        if " 3 >/dev/null" in cmd:                           # a current eval_kb echoes the seed
+            res["heldout_seed"] = 3
+        return SimpleNamespace(stdout=json.dumps(res), stderr="")
+    monkeypatch.setattr(ev, "ssh", fake_ssh)
+    prog = tmp_path / "p.py"
+    prog.write_text("x = 1\n")
+    m = ev.evaluate_heldout(str(prog), 3)
+    assert m["combined_score"] == 0.9 and m["heldout_seed"] == 3 and " 3 >/dev/null" in cmds[-1]
+    old = ev.evaluate_heldout(str(prog), 4)                  # host script without held-out support
+    assert old["evaluator_failed"] == 1.0 and "prepare.py" in old["error"]
+    assert ev.evaluate(str(prog))["combined_score"] == 0.9 and ".json >/dev/null" in cmds[-1]   # search: no seed
