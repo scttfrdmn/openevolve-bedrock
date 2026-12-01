@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from openevolve_bedrock import compare, integrity
 from openevolve_bedrock.standin import problem as p
 
@@ -132,7 +134,7 @@ def test_table_shows_cpu_ratio_by_default_only_when_returned():
 
 
 def test_without_heldout_the_verified_rate_is_blank_not_zero(tmp_path, monkeypatch):
-    def fake_one(spec, root, arm, armspec, seed, ih):
+    def fake_one(spec, root, arm, armspec, seed, ih, matched=None):
         return compare.RunResult(arm, seed, best_train=2.0, calls=5, evals=5)
     monkeypatch.setattr(compare, "_one", fake_one)
     (tmp_path / "arms.yaml").write_text("initial: i.py\nevaluator: e.py\nconfig: c.yaml\niterations: 5\n"
@@ -152,3 +154,42 @@ def test_hit_rates_group_by_model_with_wilson_intervals():
     assert h["unknown"]["n"] == 1 and h["unknown"]["hits"] == 0
     lo, hi = compare.wilson(2, 150)                      # Haiku on L2-50 (#45): 2 of 150
     assert 0.002 < lo < 0.013 < hi < 0.05
+
+
+def test_budget_bests_credit_each_evaluation_to_the_calls_before_it():
+    call = {"model": "m"}
+    out = lambda v, c="scored": {"kind": "outcome", "class": c, "attempt": 0, "score": v}  # noqa: E731
+    recs = [out(1.0), call, out(1.2), call, out(0.0, "candidate_failed"), call, out(1.5), call, call, out(1.4)]
+    assert compare.budget_bests(recs, [0, 1, 2, 3, 5]) == {0: 1.0, 1: 1.2, 2: 1.2, 3: 1.5, 5: 1.5}
+    samples = [{"i": 1, "metrics": {"combined_score": 1.1}}, {"i": 3, "metrics": {"combined_score": 2.0}},
+               {"i": 2, "error": "no diff"}]
+    assert compare.budget_bests([out(1.0)], [1, 2, 3], samples) == {1: 1.1, 2: 1.1, 3: 2.0}
+
+
+def test_budgets_and_a_dollar_matched_bestofn_arm(tmp_path):
+    (tmp_path / "pricing.yaml").write_text("models:\n  oeb-fake: {input: 0.001, output: 0.002}\n")
+    (tmp_path / "arms.yaml").write_text(f"""initial: {STANDIN / 'initial_program.py'}
+evaluator: {STANDIN / 'evaluator.py'}
+config: {STANDIN / 'config.yaml'}
+iterations: 10
+seeds: [0]
+pricing: pricing.yaml
+budgets: [2, 5, 10]
+hit: 1.0
+arms:
+  evolve: {{}}
+  bon_usd: {{kind: bestofn, match: {{arm: evolve, by: usd}}}}
+""")
+    r = subprocess.run([sys.executable, "-m", "openevolve_bedrock", "compare", str(tmp_path / "arms.yaml"),
+                        "--out", str(tmp_path / "out")], capture_output=True, text=True, env={**os.environ},
+                       timeout=600)
+    assert r.returncode == 0, r.stderr[-2000:]
+    s = json.loads((tmp_path / "out" / "results.json").read_text())
+    ev, bon = s["arms"]["evolve"], s["arms"]["bon_usd"]
+    b = [ev["budgets"][k]["best"][0] for k in ("2", "5", "10")]
+    assert b == sorted(b) and b[-1] == pytest.approx(ev["best_train"][0])        # prefixes rise to the final best
+    assert ev["budgets"]["10"]["found"]["runs"] == 1
+    target = next(x for x in s["runs"] if x["arm"] == "bon_usd")["extra"]["matched_usd_target"]
+    assert target == pytest.approx(ev["llm_usd"][0])
+    assert bon["llm_usd"][0] >= target * 0.999                                   # spent at least evolution's $
+    assert "at 10 calls: best" in r.stdout

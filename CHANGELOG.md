@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `compare`: `budgets: [5, 10, 50]` reports each run's best within that many LLM calls, read from the ledger's write order (evolution) or sample indices (best-of-N). With `hit:`, it also reports the share of runs that reached the hit score at each budget. An arm `{kind: bestofn, match: {arm: X, by: usd}}` draws samples until it has spent arm X's LLM dollars at the same seed (`oe-bedrock bestofn --budget-usd --pricing`). Outcome ledger lines now carry the score (#103).
 - `oe-bedrock remeasure COMPARE_DIR`: every arm's winner and the initial program re-scored fresh in one randomised, interleaved batch, through `evaluate_heldout` (or `evaluate` as a fresh re-timing). It reports per program, per arm (mean and sd over runs), and per pair of arms (difference with a Welch 95% interval). `compare` now records its resolved spec in results.json (#105).
 - `examples/kernelbench`: `evaluate_heldout(path, seed)`. Every input set (checks, stale check, timing) comes from a seed range the search never used. A GPU host whose `eval_kb.py` predates this gives `evaluator_failed`; re-run `prepare.py` (#105).
 - `oe-bedrock bestofn` records the model each sample was drawn from (`model` in `samples.jsonl`). `compare` takes `hit: <score>` and reports per-model hit rates of best-of-N arms with 95% Wilson intervals. On L2-50 the per-model rate had only been inferred by a fit (#102, #45).

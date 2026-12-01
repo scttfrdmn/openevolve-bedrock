@@ -94,7 +94,15 @@ def _child(cfg, parent: str, response: str):
     return code, None
 
 
-async def _run(initial_program: str, evaluation_file: str, config: Optional[str], samples: int, out: Path) -> dict:
+def _spent(pricing) -> float:
+    """LLM dollars in this run's ledger so far."""
+    from openevolve_bedrock import ledger as _ledger
+    recs = list(_ledger.read(_ledger.ledger_path()))
+    return _ledger.summarize([r for r in recs if not r.get("kind")], pricing).total_usd
+
+
+async def _run(initial_program: str, evaluation_file: str, config: Optional[str], samples: int, out: Path,
+               budget_usd: Optional[float] = None, pricing_file: Optional[str] = None) -> dict:
     from openevolve.config import load_config
     from openevolve.database import Program
     from openevolve.evaluator import Evaluator
@@ -103,6 +111,12 @@ async def _run(initial_program: str, evaluation_file: str, config: Optional[str]
 
     from openevolve_bedrock.provider import _iteration_seed
 
+    pricing = None
+    if budget_usd is not None:
+        from openevolve_bedrock import ledger as _ledger
+        if not pricing_file:
+            raise ValueError("a dollar budget needs a pricing file")
+        pricing = _ledger.load_pricing(Path(pricing_file))
     cfg = load_config(config)
     seed = cfg.random_seed
     for m in cfg.llm.models:
@@ -132,6 +146,9 @@ async def _run(initial_program: str, evaluation_file: str, config: Optional[str]
         rec = {"i": i, "ts": time.time()}
         try:
             async with llm_gate:
+                if budget_usd is not None and _spent(pricing) >= budget_usd:
+                    return                         # dollar-matched arm (#103): stop at the target spend
+
                 if seed is not None:
                     ens.random_state.seed(_iteration_seed(seed, i))   # no await between this and the draw
                 # the ensemble's own weighted draw, made here so the sample records its model (#102);
@@ -169,12 +186,15 @@ async def _run(initial_program: str, evaluation_file: str, config: Optional[str]
     (out / "best").mkdir(exist_ok=True)
     (out / "best" / f"best_program{getattr(cfg, 'file_suffix', '.py')}").write_text(best.code)
     info = {"id": best.id, "iteration": best.iteration_found, "metrics": best.metrics, "samples": samples,
-            "evaluated": len(programs) - 1}
+            "evaluated": len(programs) - 1, **({"budget_usd": budget_usd} if budget_usd is not None else {})}
     (out / "best" / "best_program_info.json").write_text(json.dumps(info, indent=1))
     return info
 
 
-def run(initial_program: str, evaluation_file: str, config: Optional[str], samples: int, output: str) -> dict:
+def run(initial_program: str, evaluation_file: str, config: Optional[str], samples: int, output: str,
+        budget_usd: Optional[float] = None, pricing: Optional[str] = None) -> dict:
+    """``budget_usd`` (with ``pricing``): stop drawing samples once the ledger reaches it. With
+    several calls in flight it can overshoot by up to OE_BEDROCK_BESTOFN_CONCURRENCY - 1 calls."""
     out = Path(output)
     out.mkdir(parents=True, exist_ok=True)
-    return asyncio.run(_run(initial_program, evaluation_file, config, samples, out))
+    return asyncio.run(_run(initial_program, evaluation_file, config, samples, out, budget_usd, pricing))
