@@ -29,12 +29,14 @@ The arms file::
     report: [cpu_ratio]                     # optional; held-out metrics of each winner to tabulate
     nulls: nulls.json                       # optional; from `oe-bedrock nulls` at verify_seeds (#42)
     hit: 50.0                               # optional; per-model hit rates of bestofn arms at this score (#102)
+    budgets: [5, 10, 50]                    # optional; each run's best within that many LLM calls (#103)
     env: {QISKIT_EVAL_JOBS: "10"}           # optional, for every arm
     arms:
       stock: {}
       integrity: {env: {OE_BEDROCK_FITNESS_INTEGRITY: "1"}}
       other_models: {config: examples/x/config_b.yaml}
       best_of_n: {kind: bestofn}          # `iterations` independent samples, no population
+      best_of_n_usd: {kind: bestofn, match: {arm: stock, by: usd}}   # samples until the same LLM $ (#103)
 
 An arm is an OpenEvolve run unless ``kind: bestofn``, which makes the same number of LLM calls
 as independent samples from the initial program (``oe-bedrock bestofn``). Otherwise arms differ
@@ -123,6 +125,38 @@ def run_stats(records: List[dict]) -> Dict[str, Optional[float]]:
             "repeat_fail_rate": repeats / fails if fails else None}
 
 
+def budget_bests(records: List[dict], budgets: List[int], samples: Optional[List[dict]] = None) -> Dict[int, float]:
+    """Best score reached within each LLM-call budget (#103), read from one run, not reruns.
+
+    - best-of-N (``samples`` given): samples with index i <= b, plus the initial program;
+    - evolution: ledger lines in write order (O_APPEND, real time). Each scored outcome is
+      credited to the number of LLM calls logged before it. With evaluations run one at a time
+      (``parallel_evaluations: 1``), the evaluation after call j is iteration j's.
+
+    A prefix is "this run's best within b calls". It is not a replay of a shorter run: OpenEvolve
+    runs don't reproduce at a fixed seed. On the stand-in with the deterministic fake LLM, two
+    identical 10-iteration runs disagreed on 2 of 4 seeds (#103), so the run is the unit of
+    replication. Before iteration b, OpenEvolve's behaviour doesn't depend on the run's length,
+    except its submission batching: up to 2 × workers iterations in flight.
+    """
+    calls, credited = 0, []
+    for r in records:
+        if not r.get("kind"):
+            calls += 1
+        elif r.get("kind") == "outcome" and r.get("class") == integrity.SCORED and r.get("score") is not None:
+            credited.append((calls, float(r["score"])))
+    base = [v for c, v in credited if c == 0]                 # the initial program, before any call
+    out = {}
+    for b in budgets:
+        if samples is not None:
+            vals = base + [float((x.get("metrics") or {}).get("combined_score") or 0.0) for x in samples
+                           if x.get("i", 10 ** 9) <= b]
+        else:
+            vals = [v for c, v in credited if c <= b]
+        out[b] = max(vals) if vals else None
+    return out
+
+
 def wilson(k: int, n: int, z: float = 1.96):
     """95% Wilson score interval for k successes in n trials."""
     if n == 0:
@@ -161,7 +195,8 @@ def _config_for(base: Path, seed: int, out: Path, iterations: int) -> Path:
     return f
 
 
-def _one(spec: dict, root: Path, arm: str, armspec: dict, seed: int, initial_heldout: Optional[float]) -> RunResult:
+def _one(spec: dict, root: Path, arm: str, armspec: dict, seed: int, initial_heldout: Optional[float],
+         matched_usd: Optional[dict] = None) -> RunResult:
     out = root / arm / f"s{seed}"
     out.mkdir(parents=True, exist_ok=True)
     res = RunResult(arm, seed)
@@ -179,6 +214,19 @@ def _one(spec: dict, root: Path, arm: str, armspec: dict, seed: int, initial_hel
                 "--iterations", str(spec["iterations"])] if kind == "openevolve" else
                ["bestofn", spec["initial"], spec["evaluator"], "--config", str(cfg), "--output", str(out / "run"),
                 "--samples", str(spec["iterations"])])
+        match = armspec.get("match")
+        if match:                                          # dollar-matched best-of-N (#103)
+            if kind != "bestofn" or match.get("by", "usd") != "usd" or not spec.get("pricing"):
+                res.error = "match: needs kind: bestofn, by: usd and a pricing file"
+                return res
+            target = matched_usd.get((match["arm"], seed)) if matched_usd is not None else None
+            if target is None:
+                res.error = f"match: no LLM $ for arm {match['arm']!r} at seed {seed} (list that arm first)"
+                return res
+            cap = int(spec["iterations"]) * int(match.get("max_factor", 10))
+            cmd[cmd.index("--samples") + 1] = str(cap)
+            cmd += ["--budget-usd", f"{target:.6f}", "--pricing", spec["pricing"]]
+            res.extra["matched_usd_target"] = target
         p = subprocess.run([sys.executable, "-m", "openevolve_bedrock", *cmd], capture_output=True, text=True, env=env)
         (out / "run.log").write_text(p.stdout + p.stderr)
         if p.returncode != 0:
@@ -192,6 +240,15 @@ def _one(spec: dict, root: Path, arm: str, armspec: dict, seed: int, initial_hel
     res.calls = sum(1 for r in recs if not r.get("kind"))
     if spec.get("pricing"):
         res.llm_usd = _ledger.summarize(recs, _ledger.load_pricing(Path(spec["pricing"]))).total_usd
+        if matched_usd is not None:
+            matched_usd[(arm, seed)] = res.llm_usd
+    if spec.get("budgets"):
+        kind = armspec.get("kind", "openevolve")
+        sf = out / "run" / "samples.jsonl"
+        samples = [json.loads(l) for l in sf.read_text().splitlines() if l.strip()] \
+            if kind == "bestofn" and sf.exists() else None
+        for b, v in budget_bests(recs, [int(x) for x in spec["budgets"]], samples).items():
+            res.extra[f"best_at_{b}"] = v
     if spec.get("verify_seeds"):
         from openevolve_bedrock import verify
         old = os.environ.copy()
@@ -242,7 +299,8 @@ def run(arms_file: str, out_dir: str) -> dict:
     root.mkdir(parents=True, exist_ok=True)
     ih = _initial_heldout(spec)
     # seed-major, so a change in machine load over a long comparison falls on every arm alike
-    results = [_one(spec, root, arm, armspec or {}, seed, ih)
+    matched: dict = {}
+    results = [_one(spec, root, arm, armspec or {}, seed, ih, matched)
                for seed in spec["seeds"] for arm, armspec in spec["arms"].items()]
     summary = {"initial_heldout": ih, "arms": {}}
     for arm in spec["arms"]:
@@ -266,6 +324,17 @@ def run(arms_file: str, out_dir: str) -> dict:
             "repeat_fail_rate": ms([r.repeat_fail_rate for r in rs]),
             "report": {k: ms([r.extra.get(k) for r in rs]) for k in spec.get("report", DEFAULT_REPORT)},
         }
+        if spec.get("budgets"):
+            summary["arms"][arm]["budgets"] = {}
+            for b in spec["budgets"]:
+                vals = [r.extra.get(f"best_at_{b}") for r in rs]
+                entry = {"best": ms(vals)}
+                if spec.get("hit") is not None:
+                    got = [v for v in vals if v is not None]
+                    k = sum(v >= float(spec["hit"]) for v in got)
+                    entry["found"] = {"runs": len(got), "hits": k, "rate": k / len(got) if got else None,
+                                      "ci95": wilson(k, len(got))}
+                summary["arms"][arm]["budgets"][str(b)] = entry
         if spec.get("hit") is not None and (spec["arms"][arm] or {}).get("kind") == "bestofn":
             samples = []
             for r in rs:
@@ -315,6 +384,11 @@ def table(summary: dict) -> str:
                      + ((f" {pct(a.get('above_null_rate')):>7}"
                          + "".join(f" {pct(a.get('above_bar_rate', {}).get(k)):>12}" for k in bar_keys))
                         if judged else ""))
+    for arm, a in summary["arms"].items():
+        for b, e in (a.get("budgets") or {}).items():
+            fr = e.get("found")
+            found = f", found {fr['hits']}/{fr['runs']}" if fr else ""
+            lines.append(f"  {arm} at {b} calls: best {f(e['best'], 3)}{found}")
     for arm, a in summary["arms"].items():
         for model, h in (a.get("hit_rates") or {}).items():
             lo, hi = h["ci95"]

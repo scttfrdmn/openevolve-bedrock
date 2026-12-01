@@ -401,6 +401,8 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--config", "-c")
     b.add_argument("--output", "-o", required=True)
     b.add_argument("--samples", "-n", type=int, required=True, help="LLM calls; set equal to the run's --iterations")
+    b.add_argument("--budget-usd", type=float, help="stop drawing samples at this LLM spend (needs --pricing)")
+    b.add_argument("--pricing", help="pricing.yaml for --budget-usd")
 
     h = sub.add_parser("install-hook", help="auto-import this package in every Python process")
     h.add_argument("--remove", action="store_true")
@@ -485,7 +487,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         register()
         from openevolve_bedrock import bestofn
         os.environ.setdefault(DEFAULT_LEDGER_ENV, str(Path(args.output) / DEFAULT_LEDGER_NAME))
-        info = bestofn.run(args.initial_program, args.evaluation_file, args.config, args.samples, args.output)
+        info = bestofn.run(args.initial_program, args.evaluation_file, args.config, args.samples, args.output,
+                           args.budget_usd, args.pricing)
         print(json.dumps(info))
         return 0
     if args.cmd == "compare":

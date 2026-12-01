@@ -87,8 +87,10 @@ def code_hash(code: str) -> str:
 
 
 def _record(program_id: str, cls: str, attempt: int, metrics, code: str = "") -> None:
+    score = (metrics or {}).get("combined_score") if isinstance(metrics, dict) else None
     _ledger.append({"ts": time.time(), "kind": "outcome", "program_id": program_id, "class": cls,
                     "attempt": attempt, "code_hash": code_hash(code),
+                    "score": float(score) if isinstance(score, (int, float)) else None,   # budget prefixes (#103)
                     "error": str((metrics or {}).get("error", ""))[:300] if isinstance(metrics, dict) else ""})
 
 
