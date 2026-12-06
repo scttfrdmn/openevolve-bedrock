@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `oe-bedrock screen screen.yaml`: the study's pre-run predictors per model (#106, #92).
+  - **Headroom:** q of the bar and of the initial program against a bound U.
+  - **Plateau:** the exact expected-record curve, q_max, the top-5 spread and the gain per doubling of samples.
+  - **Hit rate h:** with a Wilson interval.
+  - **Stepping stones:** children of 3 correct parents, with no population.
+  - **Noise:** σ from re-evaluation, and σ/δ.
+  - **Output:** a regime call per model (TIE-headroom / TIE-noise / TIE-oneshot / WIN-compounding / WIN-rescue / INCONCLUSIVE) from rules whose defaults reproduce the measured calibration cases. `prereg.md` carries the calls and the sha256 of screen.json and of the rules.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

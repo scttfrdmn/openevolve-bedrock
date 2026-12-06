@@ -37,7 +37,7 @@ import yaml
 
 from openevolve_bedrock import __version__, register
 from openevolve_bedrock import ledger as led
-from openevolve_bedrock import compare, nulls, remeasure, selftest, stopping, verify
+from openevolve_bedrock import compare, nulls, remeasure, screen, selftest, stopping, verify
 from openevolve_bedrock.ledger import DEFAULT_LEDGER_ENV, DEFAULT_LEDGER_NAME
 
 
@@ -387,6 +387,10 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("arms", help="arms.yaml (see openevolve_bedrock.compare)")
     q.add_argument("--out", default="compare_out")
 
+    sc = sub.add_parser("screen", help="pre-run predictors and a regime call per model (study #92)")
+    sc.add_argument("screen_file", help="screen.yaml (see openevolve_bedrock.screen)")
+    sc.add_argument("--out", default="screen_out")
+
     rm = sub.add_parser("remeasure", help="re-score every arm's winner and the initial program fresh, interleaved")
     rm.add_argument("compare_dir", help="an `oe-bedrock compare` output directory")
     rm.add_argument("--seeds", default="0,1,2,3")
@@ -477,6 +481,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_verify(args)
     if args.cmd == "nulls":
         return cmd_nulls(args)
+    if args.cmd == "screen":
+        register()
+        out = screen.run(args.screen_file, args.out)
+        print((Path(args.out) / "prereg.md").read_text())
+        print(f"screen.json sha256 {out['sha256']}")
+        return 0
     if args.cmd == "remeasure":
         register()
         out = remeasure.run(args.compare_dir, [int(x) for x in args.seeds.split(",") if x.strip()], args.repeats,
