@@ -37,6 +37,8 @@ The arms file::
       other_models: {config: examples/x/config_b.yaml}
       best_of_n: {kind: bestofn}          # `iterations` independent samples, no population
       best_of_n_usd: {kind: bestofn, match: {arm: stock, by: usd}}   # samples until the same LLM $ (#103)
+      tuner: {kind: external, command: [oe-bedrock, tune, "{initial}", "{evaluator}", --space, space.py,
+                                        --budget, "{iterations}", --seed, "{seed}", --output, "{out}"]}   # (#104)
 
 An arm is an OpenEvolve run unless ``kind: bestofn``, which makes the same number of LLM calls
 as independent samples from the initial program (``oe-bedrock bestofn``). Otherwise arms differ
@@ -207,14 +209,25 @@ def _one(spec: dict, root: Path, arm: str, armspec: dict, seed: int, initial_hel
     cfg = _config_for(Path(armspec.get("config") or spec["config"]), seed, out, int(spec["iterations"]))
     if not (out / "run" / "best" / "best_program_info.json").exists():
         kind = armspec.get("kind", "openevolve")
-        if kind not in ("openevolve", "bestofn"):
+        if kind not in ("openevolve", "bestofn", "external"):
             res.error = f"unknown arm kind {kind!r}"
             return res
+        if kind == "external":                             # any no-LLM arm writing best/ (#104)
+            subs = {"initial": spec["initial"], "evaluator": spec["evaluator"], "config": str(cfg),
+                    "out": str(out / "run"), "iterations": str(spec["iterations"]), "seed": str(seed)}
+            argv = [str(a).format(**subs) for a in armspec.get("command") or []]
+            if not argv:
+                res.error = "kind: external needs command: [...]"
+                return res
+            if argv[0] == "oe-bedrock":                    # this interpreter's package, as for the other arms
+                argv = [sys.executable, "-m", "openevolve_bedrock"] + argv[1:]
+        else:
+            argv = None
         cmd = (["run", spec["initial"], spec["evaluator"], "--config", str(cfg), "--output", str(out / "run"),
                 "--iterations", str(spec["iterations"])] if kind == "openevolve" else
                ["bestofn", spec["initial"], spec["evaluator"], "--config", str(cfg), "--output", str(out / "run"),
-                "--samples", str(spec["iterations"])])
-        match = armspec.get("match")
+                "--samples", str(spec["iterations"])]) if argv is None else None
+        match = armspec.get("match") if argv is None else None
         if match:                                          # dollar-matched best-of-N (#103)
             if kind != "bestofn" or match.get("by", "usd") != "usd" or not spec.get("pricing"):
                 res.error = "match: needs kind: bestofn, by: usd and a pricing file"
@@ -227,7 +240,8 @@ def _one(spec: dict, root: Path, arm: str, armspec: dict, seed: int, initial_hel
             cmd[cmd.index("--samples") + 1] = str(cap)
             cmd += ["--budget-usd", f"{target:.6f}", "--pricing", spec["pricing"]]
             res.extra["matched_usd_target"] = target
-        p = subprocess.run([sys.executable, "-m", "openevolve_bedrock", *cmd], capture_output=True, text=True, env=env)
+        p = subprocess.run(argv or [sys.executable, "-m", "openevolve_bedrock", *cmd], capture_output=True, text=True,
+                           env=env)
         (out / "run.log").write_text(p.stdout + p.stderr)
         if p.returncode != 0:
             res.error = (p.stderr or p.stdout)[-500:]
