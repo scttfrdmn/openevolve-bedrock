@@ -27,8 +27,10 @@ def problems():
     return CALIBRATION + [p["problem"] for p in draw["problems"]]
 
 
-def headroom():
-    return {r["problem"]: r for r in csv.DictReader(open(Path(__file__).parent / "kernelbench_headroom.csv"))}
+def headroom(path=None):
+    """Per-host table: U must come from the bar and bound measured on the GPU that screens the problem."""
+    f = Path(path) if path else Path(__file__).parent / "kernelbench_headroom.csv"
+    return {r["problem"]: r for r in csv.DictReader(open(f))}
 
 
 def main():
@@ -36,8 +38,9 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--pricing", default=str(ROOT / "pricing.yaml"))
+    ap.add_argument("--headroom", help="per-host headroom CSV (default: the RTX 5090's)")
     a = ap.parse_args()
-    hr = headroom()
+    hr = headroom(a.headroom)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     for prob in a.only or problems():
