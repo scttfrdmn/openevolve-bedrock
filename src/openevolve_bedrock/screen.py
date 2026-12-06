@@ -45,16 +45,19 @@ Per model it measures:
 - **noise:** σ, the mean sd of q over ``repeats`` re-evaluations of the top samples and the
   initial program. δ is the median positive child-minus-parent gain, and σ/δ is reported.
 
-Then a **regime call** per model from the rules (thresholds fitted on the calibration cases
-before they're frozen, per #101):
+Then a **regime call** per model from the rules, checked in this order (thresholds fitted on the
+calibration cases before they're frozen, per #101):
 
-- ``TIE-headroom``: max(q_bar, q_init) >= ``headroom_q`` (0.8);
-- ``TIE-noise``: σ/δ >= ``noise_ratio_max`` (1.0);
-- ``WIN-compounding``: q_max <= ``plateau_q`` (0.7), gain per doubling < ``plateau_gain`` (0.02),
-  probe positive (P >= ``probe_p`` 0.2 and mean gain > 0), σ/δ < ``noise_ratio_win`` (0.5);
-- ``WIN-rescue``: ``rescue_h`` (0.005) <= h <= ``rescue_h_max`` (0.10) and probe positive;
-- ``TIE-oneshot``: h >= ``oneshot_h`` (0.30);
-- otherwise ``INCONCLUSIVE``.
+1. ``TIE-noise``: σ/δ >= ``noise_ratio_max`` (1.0);
+2. ``TIE-oneshot``: h >= ``oneshot_h`` (0.30);
+3. ``WIN-rescue``: ``rescue_h`` (0.005) <= h <= ``rescue_h_max`` (0.10) and probe positive
+   (P >= ``probe_p`` 0.2 and mean gain > 0). Checked before headroom, because a rare hit can put
+   q_max near the bound;
+4. ``TIE-headroom``: max(q_init, q_max) >= ``headroom_q`` (0.8). q_bar is reported but not used,
+   because the loop can win below the bar (L2-12);
+5. ``WIN-compounding``: q_max <= ``plateau_q`` (0.7), gain per doubling < ``plateau_gain`` (0.02),
+   probe positive, σ/δ < ``noise_ratio_win`` (0.5);
+6. otherwise ``INCONCLUSIVE``.
 
 Writes ``screen.json`` and ``prereg.md`` (the calls, with the sha256 of screen.json and of the
 rules file, for posting on the problem's issue before any evolution call).
@@ -139,23 +142,26 @@ def _root_score(run_dir: Path) -> Optional[float]:
 
 
 def call(m: dict, rules: dict) -> str:
-    """The regime call for one model's screen numbers."""
-    hr, nr = m["headroom"], m.get("noise", {}).get("ratio")
+    """The regime call for one model's screen numbers. Order matters: a weak model's rare hit can
+    put its best-of-N maximum near the bound, so rescue is checked before headroom (#106)."""
+    hr, pl, nr = m["headroom"], m["plateau"], m.get("noise", {}).get("ratio")
     probe = m.get("probe") or {}
     probe_pos = probe.get("p_step") is not None and probe["p_step"] >= rules["probe_p"] and probe.get("mean_gain", 0) > 0
     h = m["hit"]["rate"]
-    if max(hr["q_bar"], hr["q_init"]) >= rules["headroom_q"]:
-        return "TIE-headroom"
     if nr is not None and nr >= rules["noise_ratio_max"]:
         return "TIE-noise"
     if h is not None and h >= rules["oneshot_h"]:
         return "TIE-oneshot"
-    pl = m["plateau"]
+    if h is not None and rules["rescue_h"] <= h <= rules["rescue_h_max"] and probe_pos:
+        return "WIN-rescue"
+    # little headroom: the starting program or best-of-N's plateau is already near the bound. The
+    # bar's position is not the test: on L2-12 the bar is at q 0.87, but best-of-N plateaus at 0.57
+    # and the loop wins below the bar (calibration, 2026-12-06).
+    if max(hr["q_init"], pl["q_max"]) >= rules["headroom_q"]:
+        return "TIE-headroom"
     if pl["q_max"] <= rules["plateau_q"] and (pl["gain_last_doubling"] or 0) < rules["plateau_gain"] and probe_pos \
             and (nr is None or nr < rules["noise_ratio_win"]):
         return "WIN-compounding"
-    if h is not None and rules["rescue_h"] <= h <= rules["rescue_h_max"] and probe_pos:
-        return "WIN-rescue"
     return "INCONCLUSIVE"
 
 

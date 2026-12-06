@@ -33,6 +33,9 @@ def _m(q_bar=0.5, q_init=0.3, q_max=0.6, gain=0.01, h=0.0, p_step=0.4, mean_gain
 @pytest.mark.parametrize("kw, want", [
     ({}, "WIN-compounding"),                                   # the L2-12 profile
     ({"q_init": 0.91}, "TIE-headroom"),                        # the NKI RMSNorm profile
+    ({"q_bar": 0.871, "q_init": 0.0, "q_max": 0.571, "gain": 0.007, "p_step": 0.8, "mean_gain": 0.03,
+      "ratio": 0.002}, "WIN-compounding"),                     # L2-12 as screened (2026-12-06): bar near the bound
+    ({"q_max": 0.95, "gain": 0.0}, "TIE-headroom"),            # best-of-N already at the floor (NKI)
     ({"ratio": 1.5}, "TIE-noise"),                             # the Kissat profile
     ({"h": 0.8, "q_max": 0.9}, "TIE-oneshot"),                 # L2-50 with Sonnet
     ({"h": 0.013, "q_max": 0.85, "gain": 0.1}, "WIN-rescue"),  # L2-50 with Haiku: 2 of 150
