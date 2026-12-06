@@ -6,7 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
 ### Added
+- `examples/nki/`: evolve an NKI kernel on a shared trn2, through an S3 queue to a box-side runner, since there is no SSH (#34).
+  - **Runner** (`oe_runner.py`): `setup`, `probe`, `smoke`, `serve`, `pack`. It enforces the box's flock chip and core locks, CPU pinning, `chip.want_x` yielding, a per-candidate cap and the hard stop.
+  - **Guard** (`guard.py`): an AST allow-list run on the Mac and again on the host before exec. The worker gets no AWS environment.
+  - **Timing:** candidate vs `torch.compile(backend="neuron")` vs a copy-kernel floor, on one NeuronCore.
+  - **First problem:** RMSNorm float32 [8192, 4096]. The initial kernel was already at 0.91 of the copy floor (2.9× the compiler), and evolution and best-of-N tied at about 3.0×.
+  - AWS's `nrtpy` wheel is fetched at tarball build time with a pinned sha256 and never committed: its license is non-transferable (#100).
 - `compare`: `budgets: [5, 10, 50]` reports each run's best within that many LLM calls, read from the ledger's write order (evolution) or sample indices (best-of-N). With `hit:`, it also reports the share of runs that reached the hit score at each budget. An arm `{kind: bestofn, match: {arm: X, by: usd}}` draws samples until it has spent arm X's LLM dollars at the same seed (`oe-bedrock bestofn --budget-usd --pricing`). Outcome ledger lines now carry the score (#103).
 - `oe-bedrock remeasure COMPARE_DIR`: every arm's winner and the initial program re-scored fresh in one randomised, interleaved batch, through `evaluate_heldout` (or `evaluate` as a fresh re-timing). It reports per program, per arm (mean and sd over runs), and per pair of arms (difference with a Welch 95% interval). `compare` now records its resolved spec in results.json (#105).
 - `examples/kernelbench`: `evaluate_heldout(path, seed)`. Every input set (checks, stale check, timing) comes from a seed range the search never used. A GPU host whose `eval_kb.py` predates this gives `evaluator_failed`; re-run `prepare.py` (#105).
@@ -270,7 +278,8 @@ All notable changes to this project are documented here. The format follows
   GPT-6.1 Sol on Mantle and `bedrock-runtime`; GPT-6.1 Sol cache writes and
   reads; one ensemble mixing Converse, Mantle and `bedrock-runtime` models.
 
-[Unreleased]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/scttfrdmn/openevolve-bedrock/releases/tag/v0.1.0
