@@ -193,3 +193,29 @@ arms:
     assert target == pytest.approx(ev["llm_usd"][0])
     assert bon["llm_usd"][0] >= target * 0.999                                   # spent at least evolution's $
     assert "at 10 calls: best" in r.stdout
+
+
+def test_an_external_no_llm_arm_sits_in_the_same_table(tmp_path):
+    space = STANDIN / "space.py"
+    (tmp_path / "arms.yaml").write_text(f"""initial: {STANDIN / 'initial_program.py'}
+evaluator: {STANDIN / 'evaluator.py'}
+config: {STANDIN / 'config.yaml'}
+iterations: 24
+seeds: [0, 1]
+budgets: [8, 24]
+arms:
+  evolve: {{}}
+  tuner: {{kind: external, command: [oe-bedrock, tune, "{{initial}}", "{{evaluator}}", --space, "{space}",
+                                     --budget, "{{iterations}}", --seed, "{{seed}}", --output, "{{out}}"]}}
+""")
+    r = subprocess.run([sys.executable, "-m", "openevolve_bedrock", "compare", str(tmp_path / "arms.yaml"),
+                        "--out", str(tmp_path / "out")], capture_output=True, text=True, env={**os.environ},
+                       timeout=600)
+    assert r.returncode == 0, r.stderr[-2000:]
+    s = json.loads((tmp_path / "out" / "results.json").read_text())
+    t = s["arms"]["tuner"]
+    assert t["runs"] == 2 and t["calls"][0] == 0 and t["evals"][0] == 24          # no LLM; 24 distinct evaluations
+    assert t["best_train"][0] > 1.5                                               # near the 1.821 optimum in 24 of 72
+    assert t["budgets"]["8"]["best"][0] <= t["budgets"]["24"]["best"][0]
+    info = json.loads((tmp_path / "out" / "tuner" / "s0" / "run" / "best" / "best_program_info.json").read_text())
+    assert set(info["config"]) == {"block", "unroll", "fuse_bias"} and "tuner" in r.stdout

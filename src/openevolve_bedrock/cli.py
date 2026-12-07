@@ -387,6 +387,15 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("arms", help="arms.yaml (see openevolve_bedrock.compare)")
     q.add_argument("--out", default="compare_out")
 
+    tu = sub.add_parser("tune", help="the no-LLM arm: search a declared space with the GA/random tuner")
+    tu.add_argument("initial_program")
+    tu.add_argument("evaluation_file")
+    tu.add_argument("--space", required=True, help="a module with SPACE, render(config, source) [, constraint]")
+    tu.add_argument("--budget", type=int, required=True, help="distinct evaluations")
+    tu.add_argument("--seed", type=int, default=0)
+    tu.add_argument("--method", choices=["genetic", "random"])
+    tu.add_argument("--output", "-o", required=True)
+
     sc = sub.add_parser("screen", help="pre-run predictors and a regime call per model (study #92)")
     sc.add_argument("screen_file", help="screen.yaml (see openevolve_bedrock.screen)")
     sc.add_argument("--out", default="screen_out")
@@ -481,6 +490,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_verify(args)
     if args.cmd == "nulls":
         return cmd_nulls(args)
+    if args.cmd == "tune":
+        register()
+        from openevolve_bedrock import tune
+        print(json.dumps(tune.run(args.initial_program, args.evaluation_file, args.space, args.budget, args.seed,
+                                  args.output, args.method), default=str))
+        return 0
     if args.cmd == "screen":
         register()
         out = screen.run(args.screen_file, args.out)

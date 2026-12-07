@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The no-LLM arm (#104). `oe-bedrock tune` searches a declared space (a module with `SPACE` and `render(config, source)`) with `openevolve_bedrock.tuner`, scoring each rendered program with the evaluator. It logs outcome lines and writes `best/` and a checkpoint. `compare` takes `{kind: external, command: [...]}`, with `{initial}`, `{evaluator}`, `{out}`, `{iterations}`, `{seed}` and `{config}` placeholders, so a tuner, a solver or simulated annealing sits in the same table at an equal evaluation budget. `openevolve_bedrock.standin.space` is the stand-in's declared space.
 - `oe-bedrock screen screen.yaml`: the study's pre-run predictors per model (#106, #92).
   - **Headroom:** q of the bar and of the initial program against a bound U.
   - **Plateau:** the exact expected-record curve, q_max, the top-5 spread and the gain per doubling of samples.
