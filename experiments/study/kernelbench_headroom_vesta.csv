@@ -1,0 +1,8 @@
+problem,bar_ms,bound_ms,bound_kind,headroom
+level1_100_HingeLoss,48.64614,6.99311,memory,6.9563
+level1_52_Argmin_over_a_dimension,15.19821,13.9892,memory,1.0864
+level1_12_Matmul_with_diagonal_matrices_,0.2263,0.21855,memory,1.0355
+level2_30_Gemm_GroupNorm_Hardtanh,5.61971,4.87944,compute,1.1517
+level2_93_ConvTranspose2d_Add_Min_GELU_Multiply,36.09376,4.87944,compute,7.3971
+level2_95_Matmul_Add_Swish_Tanh_GELU_Hardtanh,6.06259,4.87944,compute,1.2425
+level2_47_Conv3d_Mish_Tanh,22.78656,7.2445,compute,3.1454

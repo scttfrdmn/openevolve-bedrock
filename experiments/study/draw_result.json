@@ -1,0 +1,133 @@
+{
+ "spec_sha256": "3201cea1d8cc5b05783fcf764d85bf5131977e0e7da29bdab98d1482f3b60441",
+ "eligible": 172,
+ "strata": [
+  {
+   "stratum": 0,
+   "headroom_range": [
+    0.6914,
+    1.147
+   ],
+   "size": 57
+  },
+  {
+   "stratum": 1,
+   "headroom_range": [
+    1.1488,
+    2.1027
+   ],
+   "size": 57
+  },
+  {
+   "stratum": 2,
+   "headroom_range": [
+    2.1034,
+    148.3486
+   ],
+   "size": 58
+  }
+ ],
+ "problems": [
+  {
+   "problem": "level1_100_HingeLoss",
+   "bar_ms": "2.56032",
+   "bound_ms": "2.80459",
+   "bound_kind": "memory",
+   "headroom": "0.9129",
+   "stratum": 0
+  },
+  {
+   "problem": "level1_52_Argmin_over_a_dimension",
+   "bar_ms": "5.1984",
+   "bound_ms": "5.61039",
+   "bound_kind": "memory",
+   "headroom": "0.9266",
+   "stratum": 0
+  },
+  {
+   "problem": "level2_22_Matmul_Scale_ResidualAdd_Clamp_LogSumExp_Mish",
+   "bar_ms": "2.29214",
+   "bound_ms": "2.00765",
+   "bound_kind": "compute",
+   "headroom": "1.1417",
+   "stratum": 0
+  },
+  {
+   "problem": "level1_12_Matmul_with_diagonal_matrices_",
+   "bar_ms": "0.09154",
+   "bound_ms": "0.08765",
+   "bound_kind": "memory",
+   "headroom": "1.0443",
+   "stratum": 0
+  },
+  {
+   "problem": "level2_30_Gemm_GroupNorm_Hardtanh",
+   "bar_ms": "2.39034",
+   "bound_ms": "2.00765",
+   "bound_kind": "compute",
+   "headroom": "1.1906",
+   "stratum": 1
+  },
+  {
+   "problem": "level2_93_ConvTranspose2d_Add_Min_GELU_Multiply",
+   "bar_ms": "3.43706",
+   "bound_ms": "2.00765",
+   "bound_kind": "compute",
+   "headroom": "1.712",
+   "stratum": 1
+  },
+  {
+   "problem": "level2_95_Matmul_Add_Swish_Tanh_GELU_Hardtanh",
+   "bar_ms": "2.30643",
+   "bound_ms": "2.00765",
+   "bound_kind": "compute",
+   "headroom": "1.1488",
+   "stratum": 1
+  },
+  {
+   "problem": "level2_47_Conv3d_Mish_Tanh",
+   "bar_ms": "4.07682",
+   "bound_ms": "2.98076",
+   "bound_kind": "compute",
+   "headroom": "1.3677",
+   "stratum": 1
+  },
+  {
+   "problem": "level2_78_ConvTranspose3d_Max_Max_Sum",
+   "bar_ms": "40.17205",
+   "bound_ms": "3.92119",
+   "bound_kind": "compute",
+   "headroom": "10.2449",
+   "stratum": 2
+  },
+  {
+   "problem": "level1_54_conv_standard_3D__square_input__square_kernel",
+   "bar_ms": "1.85595",
+   "bound_ms": "0.67031",
+   "bound_kind": "memory",
+   "headroom": "2.7688",
+   "stratum": 2
+  },
+  {
+   "problem": "level1_70_conv_transposed_3D__asymmetric_input__square_kernel",
+   "bar_ms": "37.39005",
+   "bound_ms": "6.43173",
+   "bound_kind": "compute",
+   "headroom": "5.8134",
+   "stratum": 2
+  },
+  {
+   "problem": "level2_49_ConvTranspose3d_Softmax_Sigmoid",
+   "bar_ms": "5.64144",
+   "bound_ms": "0.42349",
+   "bound_kind": "compute",
+   "headroom": "13.3213",
+   "stratum": 2
+  }
+ ],
+ "twins": [
+  "level1_54_conv_standard_3D__square_input__square_kernel",
+  "level2_95_Matmul_Add_Swish_Tanh_GELU_Hardtanh",
+  "level1_100_HingeLoss"
+ ]
+}

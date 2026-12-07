@@ -1,0 +1,10 @@
+# Loop advantage study (#92), the KernelBench problem draw (#107). Frozen before the draw:
+# the seed is the sha256 of this file's bytes, so changing anything here changes the draw.
+pool: kernelbench_headroom.csv     # 174 L1/L2 problems with both torch.compile modes correct on the RTX 5090
+exclude:                            # calibration cases (#29, #43, #45) and the self-test problem
+  - level2_12_Gemm_Multiply_LeakyReLU
+  - level2_50_ConvTranspose3d_Scaling_AvgPool_BiasAdd_Scaling
+  - level1_19_ReLU
+strata: 3                           # headroom (bar / roofline bound) tertiles over the eligible pool
+per_stratum: 4
+twins: 3                            # perturbed-shape twins drawn from the selection (contamination check)
