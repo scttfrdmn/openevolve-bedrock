@@ -115,3 +115,18 @@ def test_heldout_passes_the_seed_to_the_host_and_refuses_an_old_host(monkeypatch
     old = ev.evaluate_heldout(str(prog), 4)                  # host script without held-out support
     assert old["evaluator_failed"] == 1.0 and "prepare.py" in old["error"]
     assert ev.evaluate(str(prog))["combined_score"] == 0.9 and ".json >/dev/null" in cmds[-1]   # search: no seed
+
+
+def test_an_eval_kb_crash_is_an_evaluator_failure_not_a_wrong_answer(monkeypatch, tmp_path):
+    """On a 16 GB GPU the bar's max-autotune compile crashed next to the candidate; eval_kb.py reports
+    'evaluator error: ...' and the run must not archive that as the candidate's 0 (2026-12-07)."""
+    monkeypatch.setattr(ev, "check_source", lambda code: None)
+    monkeypatch.setattr(ev, "run_remote", lambda code, heldout_seed=None: {
+        "correct": False, "error": "evaluator error: inductor/cudagraph_trees.py ... CUDA out of memory"})
+    prog = tmp_path / "p.py"
+    prog.write_text("x = 1\n")
+    m = ev.evaluate(str(prog))
+    assert m["evaluator_failed"] == 1.0 and m["combined_score"] == 0.0
+    monkeypatch.setattr(ev, "run_remote", lambda code, heldout_seed=None: {
+        "correct": False, "error": "wrong output on inputs seed 1 (max abs diff 0.5)"})
+    assert "evaluator_failed" not in ev.evaluate(str(prog))

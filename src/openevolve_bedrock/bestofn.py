@@ -167,6 +167,8 @@ async def _run(initial_program: str, evaluation_file: str, config: Optional[str]
                 programs.append(Program(id=pid, code=code, language=cfg.language, parent_id=parent.id, generation=1,
                                         metrics=metrics, iteration_found=i))
                 rec.update(id=pid, metrics={k: v for k, v in metrics.items() if isinstance(v, (int, float))})
+                if metrics.get("error"):                   # OpenEvolve keeps only numbers; keep the reason too
+                    rec["eval_error"] = str(metrics["error"])[:500]
         except Exception as e:  # noqa: BLE001 - one bad sample is a lost sample, as in a run
             rec["error"] = f"{type(e).__name__}: {e}"[:300]
         log.write(json.dumps(rec) + "\n")

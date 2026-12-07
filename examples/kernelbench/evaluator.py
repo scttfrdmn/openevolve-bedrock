@@ -139,8 +139,10 @@ def evaluate(program_path: str, heldout_seed: int | None = None) -> dict:
     except subprocess.TimeoutExpired:
         return {"combined_score": 0.0, "error": "GPU run timed out"}
     if not r.get("correct"):
-        return {"combined_score": 0.0, "error": r.get("error", "incorrect"),
-                **({"evaluator_failed": 1.0} if r.get("evaluator_failed") else {})}
+        # eval_kb.py's own crash (e.g. the bar's torch.compile running out of memory next to the
+        # candidate on a 16 GB GPU) is the evaluator's failure, not the candidate's (#47)
+        ours = r.get("evaluator_failed") or str(r.get("error", "")).startswith("evaluator error")
+        return {"combined_score": 0.0, "error": r.get("error", "incorrect"), **({"evaluator_failed": 1.0} if ours else {})}
     keys = ("speedup_vs_bar", "speedup_vs_eager", "candidate_ms", "bar_best_ms", "load_s", "eval_s", "heldout_seed")
     out = {"combined_score": r["speedup_vs_bar"], **{k: r[k] for k in keys if k in r}}
     out["bar"] = {"eager": 0, "default": 1, "max-autotune": 2}.get(r.get("bar"), -1)   # numeric for OpenEvolve
