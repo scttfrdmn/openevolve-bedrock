@@ -20,3 +20,6 @@ examples/kernelbench/.cache/
 
 # AWS Neuron wheels are licensed non-transferable: fetched at tarball build time, never committed
 examples/nki/runner/wheels/
+
+# failing-test log from tests/conftest.py (#118)
+.pytest-failures.log

@@ -81,3 +81,15 @@ def fake_converse(monkeypatch):
         return client
 
     return _install
+
+
+def pytest_runtest_logreport(report):
+    """Append every failing test to .pytest-failures.log (gitignored), so a rare, load-dependent
+    failure leaves its name even when later runs pass and the cache forgets it (#118)."""
+    if report.failed:
+        import datetime
+        import pathlib
+        line = f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ} {report.when} {report.nodeid} " \
+               f"{str(report.longrepr).splitlines()[-1][:200] if report.longrepr else ''}\n"
+        with open(pathlib.Path(__file__).resolve().parent.parent / ".pytest-failures.log", "a") as f:
+            f.write(line)
