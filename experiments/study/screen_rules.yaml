@@ -1,0 +1,9 @@
+headroom_q: 0.8
+noise_ratio_max: 1.0
+noise_ratio_win: 0.5
+oneshot_h: 0.3
+plateau_gain: 0.02
+plateau_q: 0.7
+probe_p: 0.2
+rescue_h: 0.005
+rescue_h_max: 0.1
