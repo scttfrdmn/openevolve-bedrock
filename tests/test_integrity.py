@@ -108,6 +108,11 @@ def test_injected_faults_never_change_recorded_fitness(tmp_path, monkeypatch):
     c = integrity.outcome_counts(led)
     assert c["evaluator_failed_attempts"] > 0                  # faults happened and were absorbed
 
-    progs_off, _ = _evolve(tmp_path, "off", {**faults, integrity.FLAG_ENV: "0"})
-    wrong = [q for q in progs_off if q["metrics"]["combined_score"] == 0.0 and _fault_free(tmp_path, q["code"]) > 0]
-    assert wrong, "without the flag, some candidates are archived at 0 although they score > 0"
+    # Without the flag, faults go into the run unretried. Checked on the evaluation record, not the final
+    # archive: better programs can evict every faulted one from the archive, which made the old
+    # archive-based assertion fail now and then (#118). Over >= 60 evaluations at a 0.3 fault rate,
+    # P(no fault at all) ~ 0.7^60 ~ 5e-10.
+    _, led_off = _evolve(tmp_path, "off", {**faults, integrity.FLAG_ENV: "0", integrity.OBSERVE_ENV: "1"})
+    recs = [json.loads(l) for l in led_off.read_text().splitlines() if '"outcome"' in l]
+    assert any(r["class"] == integrity.EVALUATOR_FAILED for r in recs), "faults reached the run unabsorbed"
+    assert all(r["attempt"] == 0 for r in recs), "nothing is retried without the flag"
