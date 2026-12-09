@@ -246,6 +246,14 @@ def _one(spec: dict, root: Path, arm: str, armspec: dict, seed: int, initial_hel
         if p.returncode != 0:
             res.error = (p.stderr or p.stdout)[-500:]
             return res
+    why = run_validity(out, int(spec["iterations"]))
+    if why:                                   # set aside so the next compare reruns it
+        import time as _t
+        (out / "run").rename(out / f"run.invalid-{int(_t.time())}")
+        (out / "ledger.jsonl").rename(out / f"ledger.invalid-{int(_t.time())}.jsonl") \
+            if (out / "ledger.jsonl").exists() else None
+        res.error = f"run invalid: {why}; set aside, rerun with compare"
+        return res
     info = json.loads((out / "run" / "best" / "best_program_info.json").read_text())
     res.best_train = float(info["metrics"].get("combined_score") or 0.0)
     recs = list(_ledger.read(led)) if led.exists() else []
@@ -283,6 +291,40 @@ def _one(spec: dict, root: Path, arm: str, armspec: dict, seed: int, initial_hel
         res.verified = (not v.rejected) and initial_heldout is not None and v.mean is not None \
             and v.mean > initial_heldout
     return res
+
+
+VALID_MIN = 0.9            # share of LLM calls and of evaluations that must succeed for a run to count
+
+
+def run_validity(out: Path, iterations: int) -> Optional[str]:
+    """Why a finished run is invalid, or None (#101's data-quality rule).
+
+    A run counts only if at least 90% of its LLM calls succeeded and at least 90% of its candidate
+    evaluations completed, not skipped as evaluator_failed. A network outage on 2026-12-09 produced
+    runs whose every call failed ("Could not connect to the endpoint URL"), which had been accepted
+    with the initial program as their best."""
+    llm_fail = 0
+    for f in (out / "run" / "logs").glob("*.log"):
+        llm_fail += sum(1 for l in open(f, errors="ignore") if "LLM generation failed" in l)
+    skipped = n = 0
+    sf = out / "run" / "samples.jsonl"
+    if sf.exists():
+        xs = [json.loads(l) for l in sf.read_text().splitlines() if l.strip()]
+        n = len(xs)
+        skipped = sum(1 for x in xs if "EvaluationSkipped" in str(x.get("error", "")))
+        llm_fail += sum(1 for x in xs if "connect" in str(x.get("error", "")).lower())
+    elif (out / "ledger.jsonl").exists():
+        last: dict = {}
+        for r in _ledger.read(out / "ledger.jsonl"):
+            if r.get("kind") == "outcome":
+                last[r.get("program_id")] = r["class"]
+        n = len(last)
+        skipped = sum(1 for c in last.values() if c == integrity.EVALUATOR_FAILED)
+    if llm_fail > (1 - VALID_MIN) * iterations:
+        return f"{llm_fail} of {iterations} LLM calls failed"
+    if n and skipped > (1 - VALID_MIN) * n:
+        return f"{skipped} of {n} evaluations skipped (evaluator failed)"
+    return None
 
 
 def _initial_heldout(spec: dict) -> Optional[float]:
