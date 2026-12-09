@@ -219,3 +219,16 @@ arms:
     assert t["budgets"]["8"]["best"][0] <= t["budgets"]["24"]["best"][0]
     info = json.loads((tmp_path / "out" / "tuner" / "s0" / "run" / "best" / "best_program_info.json").read_text())
     assert set(info["config"]) == {"block", "unroll", "fuse_bias"} and "tuner" in r.stdout
+
+
+def test_a_run_whose_calls_or_evaluations_failed_is_invalid(tmp_path):
+    run = tmp_path / "s0"
+    (run / "run" / "logs").mkdir(parents=True)
+    assert compare.run_validity(run, 50) is None
+    (run / "run" / "logs" / "x.log").write_text("Iteration 1 error: LLM generation failed: Could not connect\n" * 6)
+    assert "6 of 50 LLM calls failed" in compare.run_validity(run, 50)
+    (run / "run" / "logs" / "x.log").write_text("")
+    (run / "run" / "samples.jsonl").write_text("\n".join(json.dumps(
+        {"i": i, **({"error": "EvaluationSkipped: evaluator failed on all 3 attempts"} if i < 44 else {"metrics": {}})})
+        for i in range(50)))
+    assert "44 of 50 evaluations skipped" in compare.run_validity(run, 50)
