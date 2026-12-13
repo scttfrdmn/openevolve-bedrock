@@ -17,11 +17,13 @@ checked by qsched's independent oracle (``qsched.testcases.check_schedule``). Al
 cpsat_makespan / makespan, which can exceed 1 where CP-SAT's 300 s answer is weak.
 
 Instances: the 15 ``search`` instances for the run (stage 1: the 3 smallest); the 15 ``heldout``
-instances for ``evaluate_heldout``. A candidate runs in a separate process, with
-``QSCHED_EVAL_TIME_S`` (default 20) per instance. The static guard allows only the standard
-library's pure-computation modules: no solver, no qsched, no I/O.
+instances for ``evaluate_heldout``. A candidate runs in its own process per instance,
+``QSCHED_EVAL_JOBS`` (default 5) at a time, with ``QSCHED_EVAL_TIME_S`` (default 10) of CPU time
+each. CPU time, not wall clock, so load on the machine doesn't change how much search fits. The
+static guard allows only the standard library's pure-computation modules: no solver, no qsched,
+no I/O.
 
-Environment: ``QSCHED_HOME`` (default ~/src/qsched), ``QSCHED_EVAL_TIME_S``.
+Environment: ``QSCHED_HOME`` (default ~/src/qsched), ``QSCHED_EVAL_TIME_S``, ``QSCHED_EVAL_JOBS``.
 """
 
 from __future__ import annotations
@@ -83,20 +85,30 @@ def score(program_path: str, split: str, smallest: int | None = None) -> dict:
     rows = sorted([i for i in _index() if i["split"] == split], key=lambda i: i["ops"])
     if smallest:
         rows = rows[:smallest]
-    limit = float(os.environ.get("QSCHED_EVAL_TIME_S", "20"))
+    limit = float(os.environ.get("QSCHED_EVAL_TIME_S", "10"))
+    jobs = int(os.environ.get("QSCHED_EVAL_JOBS", "5"))
+    from concurrent.futures import ThreadPoolExecutor
     with tempfile.TemporaryDirectory(prefix="qsched-eval-") as tmp:
         cand = Path(tmp) / "candidate.py"
         cand.write_text(code)
-        out = Path(tmp) / "out.json"
-        paths = [str(CASE2 / "instances" / f"{i['name']}.json.gz") for i in rows]
-        try:
-            subprocess.run([sys.executable, "-I", str(HERE / "worker.py"), str(cand), str(out), str(limit), *paths],
-                           capture_output=True, text=True, timeout=limit * len(rows) + 60)
-        except subprocess.TimeoutExpired:
-            return {"combined_score": 0.0, "error": "worker over its total time limit"}
-        if not out.exists():
-            return {"combined_score": 0.0, "evaluator_failed": 1.0, "error": "worker gave no result"}
-        res = json.loads(out.read_text())
+
+        def one(i):                               # one worker process per instance, `jobs` at a time
+            out = Path(tmp) / f"{i['name']}.json"
+            try:
+                subprocess.run([sys.executable, "-I", str(HERE / "worker.py"), str(cand), str(out), str(limit),
+                                str(CASE2 / "instances" / f"{i['name']}.json.gz")],
+                               capture_output=True, text=True, timeout=4 * limit + 60)   # wall backstop
+            except subprocess.TimeoutExpired:
+                return {i["name"]: {"error": "worker over its wall-clock backstop"}}
+            return json.loads(out.read_text()) if out.exists() else None
+
+        with ThreadPoolExecutor(jobs) as ex:
+            parts = list(ex.map(one, rows))
+        if any(p is None for p in parts):
+            return {"combined_score": 0.0, "evaluator_failed": 1.0, "error": "a worker gave no result"}
+        res = {}
+        for p in parts:
+            res.update(p)
     if "__load__" in res:
         return {"combined_score": 0.0, "error": "load failed: " + res["__load__"]["error"]}
     per, vs, fam, errors = [], [], [], []

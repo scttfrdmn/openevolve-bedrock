@@ -43,3 +43,19 @@ def test_time_is_allowed_for_time_bounded_search():
     """The prompt invites local search within the time limit; the first screen rejected 21 of 30 Sonnet
     samples for importing time (2026-12-13)."""
     assert _ev().check_source("import time\ndef schedule(i):\n    t0 = time.perf_counter()\n    return {}\n") is None
+
+
+@needs_qsched
+def test_limit_is_cpu_time_not_wall_clock(tmp_path, monkeypatch):
+    """The per-instance limit counts the candidate's CPU time, so load on the machine doesn't
+    change a score: a sleep passes, a spin fails (2026-12-13)."""
+    monkeypatch.setenv("QSCHED_EVAL_TIME_S", "0.5")
+    ev, init = _ev(), (EX / "initial_program.py").read_text()
+    sleeper = tmp_path / "sleeper.py"
+    sleeper.write_text("import time\n" + init.replace("def schedule(instance):", "def schedule(instance):\n    time.sleep(1.0)", 1))
+    assert "time.sleep(1.0)" in sleeper.read_text()
+    assert ev.evaluate_stage1(str(sleeper))["combined_score"] == ev.evaluate_stage1(str(EX / "initial_program.py"))["combined_score"] > 0
+    spinner = tmp_path / "spinner.py"
+    spinner.write_text("def schedule(instance):\n    while True:\n        pass\n")
+    m = ev.evaluate_stage1(str(spinner))
+    assert m["combined_score"] == 0.0 and "CPU limit" in m.get("error", "")
