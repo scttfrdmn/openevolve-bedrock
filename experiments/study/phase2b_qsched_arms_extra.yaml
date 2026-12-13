@@ -1,0 +1,18 @@
+# Pre-specified +2 seeds (#101) for the Haiku pair, whose A_c interval at 3 seeds straddled +-0.05.
+# Phase 2b of the study (#92, #101): qsched case 2 (#109), CPU-only evaluation.
+#   QSCHED_HOME=~/src/qsched oe-bedrock compare experiments/study/phase2b_qsched_arms.yaml --out OUT
+#   oe-bedrock remeasure OUT --seeds 0,1,2,3
+# Same protocol as phase 2a: Sonnet 5.5 alone and Haiku 5.5 alone, evolution and best-of-N,
+# seeds 0-2 at 50 LLM calls, budget prefixes at 5, 10 and 50. No hit score: the screen's is 1.0
+# (bar = bound), which no program can pass.
+initial: ../../examples/qsched/initial_program.py
+evaluator: ../../examples/qsched/evaluator.py
+config: ../../examples/qsched/config.yaml
+iterations: 50
+seeds: [3, 4]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+env: {AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_haiku: {config: ../../examples/qsched/config_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: ../../examples/qsched/config_haiku.yaml}
