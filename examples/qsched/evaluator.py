@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 QSCHED = Path(os.environ.get("QSCHED_HOME", Path.home() / "src" / "qsched"))
 CASE2 = QSCHED / "testcases" / "openevolve" / "case2"
 ALLOWED = {"heapq", "collections", "itertools", "math", "random", "functools", "bisect", "operator", "typing",
-           "dataclasses", "__future__"}
+           "dataclasses", "time", "__future__"}      # time: to spend the per-instance limit on local search
 BANNED = {"open", "exec", "eval", "compile", "__import__", "globals", "locals", "vars", "getattr", "setattr",
           "delattr", "input", "breakpoint", "os", "sys", "subprocess", "socket", "importlib", "builtins"}
 

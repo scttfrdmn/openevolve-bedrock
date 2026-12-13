@@ -38,8 +38,8 @@ prompt:
     heuristic must be fast at 9000 ops.
 
     Only the standard library's computation modules may be imported (heapq, collections,
-    itertools, math, random, functools, bisect, operator, typing, dataclasses). No solvers, no file
-    or network I/O.
+    itertools, math, random, functools, bisect, operator, typing, dataclasses, time). No solvers,
+    no file or network I/O. Stop any time-bounded search well inside the 20 s limit.
 
     Levers worth trying: priority rules (critical path / bottom level, longest remaining work,
     successor counts); choosing among ready ops, not just the given order; engine choice by
