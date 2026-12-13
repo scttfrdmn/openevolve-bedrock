@@ -1,0 +1,6 @@
+# The one rule revision #101 allows (2026-12-13), after phase 2a refuted the screen's extra terms
+# (H4 = headroom-only = 0.83; criteria b and e). Scored only on problems screened after this file.
+mode: headroom
+win_if_q_max_at_most: 0.7      # best-of-N's best is well below the bound: the loop should win
+tie_if_q_max_at_least: 0.8     # best-of-N already near the bound: a tie
+# between the two: no call (counts against coverage)

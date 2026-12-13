@@ -1,0 +1,64 @@
+# Evolve a scheduling heuristic against CP-SAT's proved optima / bounds (issue #109, qsched case 2).
+#
+#   oe-bedrock run examples/qsched/initial_program.py examples/qsched/evaluator.py --config examples/qsched/config.yaml
+#
+# combined_score = mean over the 15 search instances of reference / makespan (<= 1; 1 = optimal).
+
+max_iterations: 50
+checkpoint_interval: 5
+log_level: "INFO"
+random_seed: 42
+language: "python"
+diff_based_evolution: false
+max_code_length: 20000
+
+llm:
+  provider: bedrock
+  api_base: aws://us-west-2
+  models:
+    - name: us.anthropic.claude-haiku-5-5
+      weight: 1.0
+  max_tokens: 16000
+  timeout: 600
+
+prompt:
+  system_message: |
+    You are writing a fast list-scheduling heuristic in pure Python. The program defines
+    schedule(instance) and returns {op_name: [start, engine]} for every op.
+
+    instance = {"name": str, "engines": [str], "ops": [{"name": str, "dur": {engine: int},
+    "preds": [op_name]}]}. Ops are listed in a topological order, but not a good one. Each op runs on
+    exactly one engine from its "dur" map, for that duration. An engine runs one op at a time, and an
+    op starts no earlier than every pred has ended. Starts are non-negative integers. Minimise the
+    makespan, the latest end.
+
+    Score: the mean over 15 instances (836 to 9000 ops, 3 families) of reference / makespan, where the
+    reference is an exact solver's proved optimum or lower bound. 1.0 means optimal. An invalid
+    schedule scores 0 for that instance. Each instance has a 20 s wall-clock limit, so the
+    heuristic must be fast at 9000 ops.
+
+    Only the standard library's computation modules may be imported (heapq, collections,
+    itertools, math, random, functools, bisect, operator, typing, dataclasses). No solvers, no file
+    or network I/O.
+
+    Levers worth trying: priority rules (critical path / bottom level, longest remaining work,
+    successor counts); choosing among ready ops, not just the given order; engine choice by
+    earliest finish against load; local improvement (swap or reinsert) within the time limit.
+
+    Return the complete program in one ```python block.
+  num_top_programs: 3
+  num_diverse_programs: 2
+  use_template_stochasticity: false
+
+database:
+  population_size: 60
+  archive_size: 30
+  num_islands: 2
+  elite_selection_ratio: 0.2
+  exploitation_ratio: 0.6
+
+evaluator:
+  cascade_evaluation: true
+  cascade_thresholds: [0.5]
+  parallel_evaluations: 1
+  timeout: 900

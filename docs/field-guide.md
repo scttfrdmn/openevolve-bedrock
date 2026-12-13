@@ -206,7 +206,34 @@ differently from their fault-free score from 1, 2 and 0 per seed to 0, 0 and 0.
 - **GPU hosts are shared.** Coordinate handoffs, and time the reference on the same host
   and in the same task as the candidate. Timings don't carry across machines.
 
-## 7. Checklist
+## 7. The multi-problem study: when the loop pays
+
+A preregistered study ([#92], [#101]) ran evolution against best-of-N on 14 KernelBench problems.
+- **The sample:** 12 drawn at random, stratified by measured headroom, plus the two calibration cases.
+- **The arms:** Sonnet 5.5 alone and Haiku 5.5 alone, 3–5 runs × 50 calls.
+- **Scoring:** every winner re-measured fresh at held-out seeds.
+- **Cost:** \$449.71 LLM; all 228 runs passed a validity check.
+
+Over the 24 validation pairs:
+- **12 WINs for the loop:** evolution − best-of-N gaps of +0.09 to +0.81 of the bound.
+- **7 TIEs, 5 INCONCLUSIVE.**
+- **No pair where the loop was significantly worse.**
+
+The loop won where best-of-N plateaued well below the bound, and tied where best-of-N already
+reached it.
+
+A pre-run screen predicted the outcome in 10 of 12 scored pairs. So did one number alone: WIN iff
+best-of-N's best is ≤ 0.7 of the bound. The screen's plateau, stepping-stone and noise terms added
+nothing, and its preregistered criteria (b) and (e) were refuted. One problem (L2-93) defeated
+every rule: both arms stayed near 0.15 of the bound.
+
+**In practice:** run best-of-N with the model you'd use, at 30–60 samples, and compare its best
+with a measured bound.
+- If it's ≤ 0.7 of the bound, evolution is likely to pay.
+- If it's ≥ 0.8, it isn't.
+- A best-of-N curve still climbing at 30–120 samples was, in 7 of 8 cases, a sign the loop would win.
+
+## 8. Checklist
 
 1. A deterministic metric, or timing with a measured noise floor.
 2. A held-out split and `evaluate_heldout`.
@@ -237,4 +264,6 @@ differently from their fault-free score from 1, 2 and 0 per seed to 0, 0 and 0.
 [#64]: https://github.com/scttfrdmn/openevolve-bedrock/issues/64
 [#68]: https://github.com/scttfrdmn/openevolve-bedrock/issues/68
 [#73]: https://github.com/scttfrdmn/openevolve-bedrock/issues/73
+[#92]: https://github.com/scttfrdmn/openevolve-bedrock/issues/92
+[#101]: https://github.com/scttfrdmn/openevolve-bedrock/issues/101
 [#45]: https://github.com/scttfrdmn/openevolve-bedrock/issues/45
