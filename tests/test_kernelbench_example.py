@@ -167,3 +167,19 @@ def test_mxfp4_configs_load_and_describe_the_problem(model):
     cfg = load_config(str(EXAMPLE / f"config_mx_{model}.yaml"))
     assert [m.name for m in cfg.llm.models] == [f"us.anthropic.claude-{model}-5-5"]
     assert "MXFP4" in cfg.prompt.system_message and "float32 inputs" not in cfg.prompt.system_message
+
+
+@pytest.mark.skipif(not HAS_CHECKER, reason="run examples/kernelbench/prepare.py")
+def test_a_bf16_attention_kernel_passes_the_static_check():
+    """The sliding-window decode problem (#94) is bf16 too; the hand-written kernel must pass."""
+    code = (EXAMPLE / "selftest" / "custom_2_SlidingWindow_GQA_Decode" / "reference.py").read_text()
+    assert ev.check_source(code) is None
+
+
+@pytest.mark.parametrize("model", ["sonnet", "haiku"])
+def test_bf16_configs_load(model):
+    from openevolve.config import load_config
+    cfg = load_config(str(EXAMPLE / f"config_bf16_{model}.yaml"))
+    assert [m.name for m in cfg.llm.models] == [f"us.anthropic.claude-{model}-5-5"]
+    assert "bfloat16" in cfg.prompt.system_message and "float32 inputs" not in cfg.prompt.system_message
+    assert "(float16 or TF32)" in cfg.prompt.system_message

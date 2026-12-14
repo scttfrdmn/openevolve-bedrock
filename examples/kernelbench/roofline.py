@@ -8,9 +8,10 @@ evaluator's container:
 
 Per problem it records, with no candidate involved:
 - **bytes:** the inputs, the output and the parameters, each read or written once. This is
-  what a single fused pass must move;
+  what a single fused pass must move, unless the problem defines ``bound_bytes()`` (for one
+  that reads only part of an input, such as a KV-cache window);
 - **flops:** from ``torch.utils.flop_counter`` on one reference forward (matmuls, convolutions,
-  attention; elementwise work is not counted);
+  attention; elementwise work is not counted), or the problem's ``bound_flops()``;
 - **bound_ms:** max(bytes / measured copy bandwidth, flops / measured fp32 matmul rate). Both
   ceilings are measured on this GPU at the start, with TF32 off, since the evaluator bans it.
 
@@ -21,6 +22,7 @@ ceiling exactly. A problem with bar/bound near 1 has nothing left to win.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import sys
@@ -76,11 +78,15 @@ def screen(path: Path, dev, bw, peak) -> dict:
     torch.manual_seed(1)
     x = [t.to(dev) if isinstance(t, torch.Tensor) else t for t in mod.get_inputs()]
     params = sum(_bytes(p) for p in model.parameters()) + sum(_bytes(b) for b in model.buffers())
-    with torch.no_grad(), FlopCounterMode(display=False) as fc:
+    own_flops = getattr(mod, "bound_flops", None)   # e.g. GQA attention, which FlopCounterMode rejects (#94)
+    with torch.no_grad(), (contextlib.nullcontext() if own_flops else FlopCounterMode(display=False)) as fc:
         out = model(*x)
     torch.cuda.synchronize()
-    rec = {"bytes_in": _bytes(x), "bytes_out": _bytes(out), "bytes_params": params, "flops": fc.get_total_flops()}
-    rec["mem_ms"] = (rec["bytes_in"] + rec["bytes_out"] + params) / bw * 1e3
+    rec = {"bytes_in": _bytes(x), "bytes_out": _bytes(out), "bytes_params": params,
+           "flops": int(own_flops()) if own_flops else fc.get_total_flops()}
+    if hasattr(mod, "bound_bytes"):     # the problem says what a fused pass must move, e.g. a KV window (#94)
+        rec["bytes_needed"] = int(mod.bound_bytes())
+    rec["mem_ms"] = rec.get("bytes_needed", rec["bytes_in"] + rec["bytes_out"] + params) / bw * 1e3
     rec["compute_ms"] = rec["flops"] / peak * 1e3
     rec["bound_ms"] = max(rec["mem_ms"], rec["compute_ms"])
     rec["bound"] = "compute" if rec["compute_ms"] > rec["mem_ms"] else "memory"
