@@ -65,6 +65,12 @@ def fetch(home: Path) -> None:
                 (home / "LICENSE.kernelbench").write_bytes(t.extractfile(m).read())
 
 
+def add_own_problems(home: Path) -> None:
+    """This repo's problems (``problems/custom_*.py``, e.g. #93), next to KernelBench's."""
+    for f in sorted((HERE / "problems").glob("custom_*.py")):
+        (home / "problems" / f.name).write_bytes(f.read_bytes())
+
+
 def initial_program(home: Path, prob: str) -> Path:
     level, name = prob.split("/")
     src = (home / "problems" / f"{level}_{name}.py").read_text()
@@ -96,6 +102,7 @@ def main() -> int:
     home = evaluator.home()
     home.mkdir(parents=True, exist_ok=True)
     fetch(home)
+    add_own_problems(home)
     print(f"{len(list((home / 'problems').glob('*.py')))} problems and the static checker in {home}")
     if os.environ.get("KB_PROBLEM"):
         print(f"initial program: {initial_program(home, evaluator.problem())}")
