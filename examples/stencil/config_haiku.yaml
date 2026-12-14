@@ -1,0 +1,97 @@
+# Evolve a CPU stencil in C on Amazon Bedrock, Haiku 5.5 only (issue #95, a phase-2b problem for #92).
+#
+#   python examples/stencil/evaluator.py prepare      # the gcc:14 image on the host (janus.local)
+#   oe-bedrock run examples/stencil/initial_program.c examples/stencil/evaluator.py \
+#       --config examples/stencil/config_haiku.yaml --iterations 50 --budget-usd 5 --pricing pricing.yaml
+#
+# combined_score = bar_ms / candidate_ms, the bar being the initial program (one sweep at a time)
+# built with the same flags and timed in the same process. On janus the bar is ~77 ms and the
+# bound 5.35 ms (U = 14.25); see README.md.
+
+max_iterations: 50
+checkpoint_interval: 5
+log_level: "INFO"
+random_seed: 42
+language: "c"
+file_suffix: ".c"
+diff_based_evolution: false     # full rewrites, as for KernelBench: the fast versions restructure the loops
+max_code_length: 40000
+
+llm:
+  provider: bedrock
+  api_base: aws://us-west-2
+  models:
+    - name: us.anthropic.claude-haiku-5-5
+      weight: 1.0
+  max_tokens: 32000
+  timeout: 900
+
+prompt:
+  system_message: |
+    You are writing a fast C function for a CPU: 8 Jacobi sweeps of a 27-point stencil on a
+    256 x 256 x 256 grid of doubles. The program must define
+
+      void stencil(const double *restrict in, double *restrict out, double *restrict tmp,
+                   int n, int steps)
+
+    It is called with n = 256 and steps = 8. Cell (k, j, i) is at index (k*n + j)*n + i, i
+    fastest. Each sweep sets every interior cell (all three coordinates in 1..n-2) from the
+    previous sweep's values (the first sweep reads in):
+
+      0.4 * centre + 0.05 * (sum of the 6 face neighbours) + 0.02 * (sum of the 12 edge
+      neighbours) + 0.0075 * (sum of the 8 corner neighbours)
+
+    Boundary cells (any coordinate 0 or n-1) keep their input values in every sweep. After the
+    call, out must hold all n^3 cells of the last sweep, boundary included. tmp is n^3 doubles
+    of scratch. in must not be modified. All three are 2 MiB aligned and already paged in. The
+    first program is the naive version: one sweep at a time, the k loop under
+    #pragma omp parallel for.
+
+    Machine and build: Intel Core i9-9960X (Skylake-X; 16 cores, AVX-512 with 2 FMA units per
+    core, 32 KiB L1d and 1 MiB L2 per core, 22 MB shared L3, 4 channels of DDR4-2133, one NUMA
+    node). gcc 14.4 with -O3 -march=native -fopenmp. OMP_NUM_THREADS=16 OMP_PROC_BIND=close
+    OMP_PLACES=cores, one hardware thread per core. For this CPU gcc's auto-vectoriser prefers
+    256-bit vectors; 512-bit needs #pragma omp simd simdlen(8) or immintrin.h intrinsics.
+
+    Rules, checked before the program is built: the allowed headers are <omp.h>,
+    <immintrin.h>, <stdlib.h>, <string.h>, <math.h>, <stdint.h>, <stddef.h> and <stdbool.h>.
+    stencil must be the only global symbol, so make every other function and variable static.
+    Calls may go only to the OpenMP runtime, malloc/aligned_alloc/free, memcpy/memset/memmove and
+    math functions. No inline asm, no threads other than OpenMP, no I/O, no timers, no
+    constructors, no #pragma GCC optimize, no ## token pasting.
+
+    Score: (time of the naive version) / (your time), both timed in the same process, median of
+    7 calls each, with the input reset and the cache evicted before every call. Above 1 means
+    faster than the naive version. It is 0 if the program fails to compile, crashes or runs past
+    the time limit, or if on any call an output cell is NaN or Inf or differs from the naive
+    result by more than a relative 1e-10. The calls checked are: two random inputs; a pair of
+    inputs that differ only in an interior block, so a result kept from an earlier call fails;
+    and every timed call. out and tmp are filled with NaN before every call. Repeated
+    evaluations of one program vary by up to 2% (standard deviation), so claim only what is
+    clearly faster.
+
+    The naive version reads and writes the whole 128 MiB grid in every sweep, 8 times. The usual
+    levers: temporal blocking (fusing sweeps over tiles, or a wavefront over planes, so the
+    intermediate sweeps stay in cache), spatial blocking for L1 and L2, vectorisation (512-bit,
+    and summing the faces, edges and corners before multiplying), non-temporal stores for data
+    that is not read again soon, and first-touch placement (one NUMA node here, so it matters
+    little).
+
+    Return the complete program in one ```c block. Explain the design in a short comment.
+  num_top_programs: 3
+
+database:
+  population_size: 30
+  archive_size: 15
+  num_islands: 2
+  elite_selection_ratio: 0.3
+  exploitation_ratio: 0.7
+
+evaluator:
+  # Stage 1 is the static guard on this machine (milliseconds); stage 2 builds and times the
+  # candidate on the host (~4 s). The host's lock runs one evaluation at a time anyway.
+  cascade_evaluation: true
+  cascade_thresholds: [0.5]
+  parallel_evaluations: 1
+  timeout: 1200
+  use_llm_feedback: false

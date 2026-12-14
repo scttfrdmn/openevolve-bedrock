@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `examples/stencil/`: evolve a C function for 8 Jacobi sweeps of a 27-point stencil on a 256³ float64 grid (#95).
+  - **Score:** bar_ms / candidate_ms. The bar is the initial program, one sweep at a time under `omp parallel for`, built with the same flags and timed in the same process.
+  - **Where it runs:** in a `gcc:14` container on an x86_64 host over SSH, with no network, read-only mounts, cores 0–15 and one evaluation at a time.
+  - **Checks:** two seeds, a stale-result pair, NaN-filled outputs, the input checked unchanged, and every timed call checked, at rtol 1e-10. A static guard and an object-file symbol check sit in front.
+  - **Busy host:** CPU time used by other processes during timing is measured; above 0.5 CPUs on average the result is an evaluator failure, not a score. One spinning sibling hyperthread cut the reference from 3.42 to 2.35.
+  - **Bound on janus (i9-9960X):** 5.35 ms (FMA ceiling; the copy ceiling gives 4.9–5.1 ms). The bar is 76–78 ms, so U = 14.25–14.62.
+  - **Self-test:** 14 planted defects, 0% false accepts.
+  - **Reference:** a hand-written wavefront temporal-blocking candidate scores 3.42–3.43 (sd 0.019–0.056); the initial program's sd is 0.0008–0.0011.
 - `examples/qsched/`: evolve a list-scheduling heuristic against CP-SAT's proved optima and bounds, on qsched's case-2 instances (#109).
   - **Instances:** 15 search and 15 held out, 836–9000 ops.
   - **Score:** reference / makespan, ≤ 1, with every schedule checked by qsched's oracle.
