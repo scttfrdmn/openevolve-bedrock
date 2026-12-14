@@ -1,0 +1,19 @@
+# Phase 2b of the study (#92, #101): the 27-point stencil, 8 sweeps on 256^3 (#95), on janus.
+#   oe-bedrock compare experiments/study/phase2b_stencil_arms.yaml --out OUT
+#   oe-bedrock remeasure OUT --seeds 0,1,2,3
+# Haiku 5.5: rule revision 2 calls it WIN (q_max 0.279 <= 0.7). Sonnet 5.5 (WIN too, q_max 0.461)
+# is in phase2b_stencil_arms_sonnet.yaml, run on the owner's go-ahead. Seeds 0-2 at 50 LLM calls,
+# budget prefixes at 5, 10 and 50; hit at the screen's hit score (hit_q x U). janus must be idle:
+# the evaluator retries a busy host instead of scoring it.
+initial: ../../examples/stencil/initial_program.c
+evaluator: ../../examples/stencil/evaluator.py
+config: ../../examples/stencil/config_haiku.yaml
+iterations: 50
+seeds: [0, 1, 2]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+hit: 7.7256
+env: {STENCIL_HOST: janus.local, AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_haiku: {config: ../../examples/stencil/config_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: ../../examples/stencil/config_haiku.yaml}
