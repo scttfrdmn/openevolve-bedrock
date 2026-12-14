@@ -93,7 +93,7 @@ def main(problems: str, out: str) -> None:
     with open(out, "a") as fo:
         fo.write(json.dumps({"device": torch.cuda.get_device_name(0), "copy_GBps": bw / 1e9,
                              "fp32_TFLOPs": peak / 1e12}) + "\n")
-        for p in sorted(Path(problems).glob("level[12]_*.py")):
+        for p in sorted([*Path(problems).glob("level[12]_*.py"), *Path(problems).glob("custom_*.py")]):
             t = time.time()
             try:
                 rec = screen(p, dev, bw, peak)

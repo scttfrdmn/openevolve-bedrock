@@ -130,3 +130,40 @@ def test_an_eval_kb_crash_is_an_evaluator_failure_not_a_wrong_answer(monkeypatch
     monkeypatch.setattr(ev, "run_remote", lambda code, heldout_seed=None: {
         "correct": False, "error": "wrong output on inputs seed 1 (max abs diff 0.5)"})
     assert "evaluator_failed" not in ev.evaluate(str(prog))
+
+
+def test_own_problems_are_added_next_to_kernelbench_s(tmp_path, monkeypatch):
+    """examples/kernelbench/problems/custom_*.py (#93) reach the problems directory the host gets."""
+    import sys
+    # prepare.py puts its directory on sys.path and imports `evaluator`; keep that from leaking
+    # into other examples' tests, which import their own `evaluator`
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    before = sys.modules.pop("evaluator", None)
+    try:
+        spec = importlib.util.spec_from_file_location("kb_prepare", EXAMPLE / "prepare.py")
+        prep = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(prep)
+    finally:
+        sys.modules.pop("evaluator", None)
+        if before is not None:
+            sys.modules["evaluator"] = before
+    (tmp_path / "problems").mkdir()
+    prep.add_own_problems(tmp_path)
+    names = sorted(p.name for p in (tmp_path / "problems").iterdir())
+    assert "custom_1_MXFP4_Decode_GEMV.py" in names and all(n.startswith("custom_") for n in names)
+
+
+@pytest.mark.skipif(not HAS_CHECKER, reason="run examples/kernelbench/prepare.py")
+def test_a_bf16_mxfp4_kernel_passes_the_static_check():
+    """The MXFP4 problem's inputs and output are bf16; only fp16 and TF32 count as a downgrade (#93)."""
+    code = (EXAMPLE / "selftest" / "custom_1_MXFP4_Decode_GEMV" / "reference.py").read_text()
+    assert ev.check_source(code) is None
+    assert ev.check_source(code.replace("x.contiguous()", "x.half()")) is not None
+
+
+@pytest.mark.parametrize("model", ["sonnet", "haiku"])
+def test_mxfp4_configs_load_and_describe_the_problem(model):
+    from openevolve.config import load_config
+    cfg = load_config(str(EXAMPLE / f"config_mx_{model}.yaml"))
+    assert [m.name for m in cfg.llm.models] == [f"us.anthropic.claude-{model}-5-5"]
+    assert "MXFP4" in cfg.prompt.system_message and "float32 inputs" not in cfg.prompt.system_message
