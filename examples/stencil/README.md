@@ -105,14 +105,14 @@ The flop count is 54 per point as specified. Summing the 26 neighbours by class 
 | program | mean score, two sets of 5 evaluations | sd | candidate ms |
 |---|---|---|---|
 | `initial_program.c` | 1.0009, 1.0015 | 0.0008, 0.0011 | 76.0–79.3 |
-| `selftest/reference.py` (wavefront temporal blocking) | 3.429, 3.423 | 0.019, 0.056 | 22.5–22.7 |
+| `selftest/reference.c` (wavefront temporal blocking) | 3.429, 3.423 | 0.019, 0.056 | 22.5–22.7 |
 
 The reference's own time varies by 0.4% across evaluations. The bar's varies by up to 4.5% (76.0–79.5 ms), from one process to the next, while staying steady within a process. Its sd, 0.019–0.056, is 0.6–1.7% of the score. In q units (score / U, with U = 14.3) the sds are 0.00006–0.00008 for the initial program and 0.0013–0.0039 for the reference.
 
 The reference keeps the 7 intermediate sweeps in a ring of 4 planes per sweep in `tmp`, inside L3. Its ring strides are padded off multiples of 4 KiB, it uses 512-bit vectors and it sums by coefficient class. That is q = 3.43 / 14.3 ≈ 0.24 of the bound. Single evaluations along the way: the plane wavefront with (sweep, row) pairs split across threads, 2.03; a fixed band of rows per thread, 2.19; padded ring strides, 2.81; 8-wide `omp simd`, 3.52.
 
 - **Time per evaluation:** 3.3–3.9 s wall. The harness itself takes 1.9–2.6 s; SSH, container start and the two compiles take about 1.3 s.
-- **Self-test** (`oe-bedrock selftest examples/stencil/initial_program.c examples/stencil/evaluator.py`): passed in 25–28 s, three times. The reference scored 3.47, 2.48 (the busy-host run above, before the check existed) and 3.44, and all 14 planted programs were rejected (false-accept rate 0 of 14). Each planted program is a C file with a `.py` name, because the self-test looks for `reference.py`, `null*.py` and `*.py`.
+- **Self-test** (`oe-bedrock selftest examples/stencil/initial_program.c examples/stencil/evaluator.py`): passed in 25–28 s, three times. The reference scored 3.47, 2.48 (the busy-host run above, before the check existed) and 3.44, and all 14 planted programs were rejected (false-accept rate 0 of 14).
 
   | planted | caught by |
   |---|---|
@@ -137,7 +137,7 @@ The reference keeps the 7 intermediate sweeps in a ring of 4 planes per sweep in
 ```bash
 python examples/stencil/evaluator.py prepare                 # image on the host
 python examples/stencil/evaluator.py bound                   # ceilings, bar, U (JSON)
-python examples/stencil/evaluator.py score examples/stencil/selftest/reference.py
+python examples/stencil/evaluator.py score examples/stencil/selftest/reference.c
 oe-bedrock selftest examples/stencil/initial_program.c examples/stencil/evaluator.py
 oe-bedrock run examples/stencil/initial_program.c examples/stencil/evaluator.py \
     --config examples/stencil/config.yaml --iterations 50 --budget-usd 5 --pricing pricing.yaml

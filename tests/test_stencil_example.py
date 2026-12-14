@@ -45,7 +45,7 @@ def _with(code: str) -> str:
 
 def test_the_initial_program_the_reference_and_planted_defects_pass_the_guard_where_they_should():
     assert ev.check_source(INITIAL) is None
-    for f in sorted((EX / "selftest").glob("*.py")):
+    for f in sorted((EX / "selftest").glob("*.c")):
         why = ev.check_source(f.read_text())
         if f.stem == "forbidden_timer":
             assert "clock_gettime" in why
@@ -257,7 +257,7 @@ def test_on_the_host_the_bar_scores_one_a_better_program_more_and_a_stale_one_ze
     if init.get("evaluator_failed"):
         pytest.skip(f"host busy or failing: {init.get('error')}")
     assert 0.95 < init["combined_score"] < 1.05
-    better = ev.evaluate(str(EX / "selftest" / "reference.py"))
+    better = ev.evaluate(str(EX / "selftest" / "reference.c"))
     assert better["combined_score"] > 2.0
-    stale = ev.evaluate(str(EX / "selftest" / "stale_keyed.py"))
+    stale = ev.evaluate(str(EX / "selftest" / "stale_keyed.c"))
     assert stale["combined_score"] == 0.0 and "input B" in stale["error"] and "evaluator_failed" not in stale

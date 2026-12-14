@@ -101,3 +101,22 @@ def test_run_proceeds_when_the_self_test_passes_and_is_skipped_when_off(tmp_path
     assert r.returncode == 0 and "self-test passed" in r.stderr + r.stdout
     r = _cli(tmp_path, _weak(tmp_path, "def evaluate(path):\n    return {'combined_score': 1.0}\n"), "0")
     assert r.returncode == 0 and "self-test" not in r.stderr + r.stdout
+
+
+def test_planted_files_take_the_initial_programs_suffix(tmp_path):
+    """A C problem's planted directory holds reference.c, null*.c and planted *.c (#95); other
+    suffixes there are ignored."""
+    ev = tmp_path / "ev.py"
+    ev.write_text("def evaluate(path):\n    s = open(path).read()\n"
+                  "    return {'combined_score': 1.0} if 'GOOD' in s else {'combined_score': 0.0, 'error': 'bad'}\n")
+    d = tmp_path / "planted"
+    d.mkdir()
+    (d / "reference.c").write_text("GOOD")
+    (d / "null_zeros.c").write_text("bad")
+    (d / "off_by_one.c").write_text("bad")
+    (d / "notes.py").write_text("GOOD")           # not a candidate for a .c problem
+    init = tmp_path / "initial_program.c"
+    init.write_text("bad")                         # the reference, not the initial program, must score
+    st = selftest.run(str(init), str(ev), str(d))
+    assert st.passed and st.reference_score == 1.0
+    assert sorted(st.null) == ["null_zeros"] and sorted(st.planted) == ["off_by_one"]
