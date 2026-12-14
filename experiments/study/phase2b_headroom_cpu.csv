@@ -1,0 +1,2 @@
+problem,bar_ms,bound_ms,bound_kind,headroom,host,copy_nt_GBps,fma_fp64_GFLOPs,runs
+stencil27_T8_256,77.3593,5.3532,compute (fp64 FMA),14.4512,janus (i9-9960X; 16 threads; gcc 14.4.0),54.74,1322.4,median of 3 (U 14.27-14.57)
