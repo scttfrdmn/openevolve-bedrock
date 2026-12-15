@@ -1,2 +1,3 @@
 problem,bar_ms,bound_ms,bound_kind,headroom,host,copy_GBps,fp32_TFLOPs
 custom_1_MXFP4_Decode_GEMV,0.169984,0.020658,memory,8.2285,ceres (RTX 5090),1524.3,69.53
+custom_2_SlidingWindow_GQA_Decode,0.260096,0.088155,memory,2.9504,ceres (RTX 5090),1525.5,69.64
