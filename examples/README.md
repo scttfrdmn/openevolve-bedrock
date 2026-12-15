@@ -9,7 +9,7 @@ point the same problems at Amazon Bedrock. `kissat/` is this project's own; its
 `qiskit_routing/` is this project's own; its circuits are downloaded from
 Benchpress (Apache-2.0) by `prepare.py`, not committed. `kernelbench/` is this
 project's own; KernelBench's problems and static checker (MIT) are downloaded
-by its `prepare.py`, not committed.
+by its `prepare.py`, not committed. `stencil/` is this project's own.
 
 | directory | what it is | why it is here |
 |---|---|---|
@@ -18,6 +18,7 @@ by its `prepare.py`, not committed.
 | `kissat/` | Kissat SAT solver restart policy, PAR-2 on 24 SAT Competition instances | evaluator-heavy: one evaluation is up to 24 × 300 s of solver time ([README](kissat/README.md)) |
 | `qiskit_routing/` | Qiskit transpiler pipeline for IBM Torino, CZ count vs preset level 2 on Benchpress circuits | low-noise CPU problem with a compute-matched bar; evaluates locally in ~10 s ([README](qiskit_routing/README.md)) |
 | `kernelbench/` | a CUDA/Triton kernel for one KernelBench problem, vs the best of PyTorch eager and `torch.compile` | GPU problem: correctness and reward-hack checks, evaluated on a GPU host over SSH, ~1 min ([README](kernelbench/README.md)) |
+| `stencil/` | 8 sweeps of a 27-point stencil on a 256³ float64 grid in C with OpenMP, vs the naive one-sweep-at-a-time version | CPU problem with a measured bound (U ≈ 14) where temporal blocking is the lever; evaluated in a container on an x86_64 host over SSH, ~4 s ([README](stencil/README.md)) |
 
 Candidate programs run in the same interpreter as the evaluator. Upstream's
 best circle packing (2.63598) uses `scipy.optimize.minimize`; without scipy

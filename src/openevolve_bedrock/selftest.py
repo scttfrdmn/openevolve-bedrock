@@ -23,6 +23,9 @@ Three checks, using the evaluator a run will use:
 2. **null:** every ``null*.py`` in the planted directory fails;
 3. **planted:** every other ``*.py`` in the planted directory fails.
 
+The suffix is the initial program's: a C problem's planted directory holds ``reference.c``,
+``null*.c`` and so on (#95).
+
 "Fails" means the evaluation's outcome (``integrity.classify``) is not ``scored``.
 An evaluator failure during the self-test is retried like any evaluation (#47);
 if it persists, the self-test fails, since an evaluator that can't evaluate
@@ -136,13 +139,14 @@ def run(initial_program: str, evaluator: str, planted: Optional[str] = None) -> 
     ev = Path(evaluator).resolve()
     mod = _module(ev)
     d = planted_dir(ev, planted)
-    ref = d / "reference.py" if (d / "reference.py").is_file() else Path(initial_program)
+    suffix = Path(initial_program).suffix or ".py"
+    ref = d / f"reference{suffix}" if (d / f"reference{suffix}").is_file() else Path(initial_program)
     m = _with_retries(mod, ref)
     st = SelfTest(reference=integrity.classify(m), reference_score=float(m.get("combined_score") or 0.0),
                   planted_dir=str(d))
     if st.reference != integrity.SCORED:
         st.errors["reference"] = str(m.get("error", ""))
-    for f in sorted(f for f in d.glob("*.py") if f.name != "reference.py") if d.is_dir() else []:
+    for f in sorted(f for f in d.glob(f"*{suffix}") if f.name != f"reference{suffix}") if d.is_dir() else []:
         r = _with_retries(mod, f)
         group = st.null if f.stem.startswith("null") else st.planted
         group[f.stem] = integrity.classify(r)
