@@ -44,6 +44,9 @@ All notable changes to this project are documented here. The format follows
 - `docs/field-guide.md` §7: the multi-problem study's result. The loop wins where best-of-N plateaus well below the bound, and ties where it reaches it. A single headroom number predicts this as well as the full screen (#92).
 - `experiments/study/`: the phase-2a extra-seeds driver, the validity audit and the preregistered analysis. Also `rule_revision2.yaml`, the headroom-only rule frozen for phase 2b (#101).
 
+### Fixed
+- `examples/multigrid/config*.yaml`: `max_tokens` 32000 → 64000. In the first screen, Sonnet 5.5 hit the limit on 27 of 30 best-of-N samples and Haiku 5.5 on 16 of 60. Adaptive thinking took the whole budget before any answer text, and the 3 Sonnet samples that finished used about 29k tokens. Effort stays at the model default, as in phases 1–2b (#96, #129).
+
 ### Added
 - The no-LLM arm (#104). `oe-bedrock tune` searches a declared space (a module with `SPACE` and `render(config, source)`) with `openevolve_bedrock.tuner`, scoring each rendered program with the evaluator. It logs outcome lines and writes `best/` and a checkpoint. `compare` takes `{kind: external, command: [...]}`, with `{initial}`, `{evaluator}`, `{out}`, `{iterations}`, `{seed}` and `{config}` placeholders, so a tuner, a solver or simulated annealing sits in the same table at an equal evaluation budget. `openevolve_bedrock.standin.space` is the stand-in's declared space.
 - `oe-bedrock screen screen.yaml`: the study's pre-run predictors per model (#106, #92).

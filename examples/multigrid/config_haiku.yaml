@@ -23,7 +23,7 @@ llm:
   models:
     - name: us.anthropic.claude-haiku-5-5
       weight: 1.0
-  max_tokens: 32000
+  max_tokens: 64000               # thinking plus a full rewrite overran 32000 in the first screen (#129)
   timeout: 900
 
 prompt:

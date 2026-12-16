@@ -278,6 +278,8 @@ def test_configs_load_with_every_key_known_and_describe_the_problem(name, model)
                  "<immintrin.h>", "V(2,2)", "fresh instance", "red-black Gauss-Seidel", "```c"):
         assert fact in msg, fact
     assert raw["evaluator"]["timeout"] > 600 + 180 + 300     # the default lock wait + run + ssh budget
+    # Adaptive thinking plus a full rewrite ran past 32000 output tokens on 27 of 30 Sonnet samples (#129).
+    assert cfg.llm.max_tokens >= 64000 and cfg.llm.timeout >= 64000 * 0.0085
     assert (EX / "config.yaml").read_text().replace("sonnet", "haiku").replace("Sonnet", "Haiku") \
         .replace("config.yaml", "config_haiku.yaml") == (EX / "config_haiku.yaml").read_text()
 
