@@ -406,6 +406,8 @@ def build_parser() -> argparse.ArgumentParser:
     rm.add_argument("--repeats", type=int, default=1)
     rm.add_argument("--evaluator", help="default: the one recorded in results.json")
     rm.add_argument("--initial", help="default: the one recorded in results.json")
+    rm.add_argument("--budget", help="comma-separated LLM-call budgets: re-measure each run's best within each "
+                                     "(#134); writes remeasure_budgets.json")
     rm.add_argument("--winner", choices=("best", "true"), default="best",
                     help="true: each run's program with the highest true training score, for runs under "
                          "OE_BEDROCK_SCORE_NOISE / _THRESHOLD (#108)")
@@ -508,7 +510,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd == "remeasure":
         register()
         out = remeasure.run(args.compare_dir, [int(x) for x in args.seeds.split(",") if x.strip()], args.repeats,
-                            args.evaluator, args.initial, winner=args.winner)
+                            args.evaluator, args.initial, winner=args.winner,
+                            budgets=[int(x) for x in args.budget.split(",") if x.strip()] if args.budget else None)
         print(json.dumps(out, default=str) if args.json else remeasure.table(out))
         return 0
     if args.cmd == "bestofn":
