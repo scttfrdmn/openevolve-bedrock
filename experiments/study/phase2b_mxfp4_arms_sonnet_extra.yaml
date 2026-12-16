@@ -1,0 +1,20 @@
+# Pre-specified +2 seeds (#101) for the MXFP4 Sonnet pair, whose A_c interval at 3 seeds straddled +-0.05.
+# Phase 2b of the study (#92, #101): the MXFP4 decode GEMV (#93) on ceres (RTX 5090).
+#   KB_PROBLEM=custom/1_MXFP4_Decode_GEMV KB_HOST=ceres.local \
+#       oe-bedrock compare experiments/study/phase2b_mxfp4_arms.yaml --out OUT
+#   oe-bedrock remeasure OUT --seeds 0,1,2,3
+# Sonnet 5.5: no call under rule revision 2 (q_max 0.790, between 0.7 and 0.8); exploratory, run
+# on the owner's go-ahead (2026-12-15). The Haiku pair is phase2b_mxfp4_arms.yaml. Seeds 0-2 at 50 LLM calls, budget prefixes at 5, 10 and 50;
+# hit at the screen's hit score, hit_q 0.561 x U 8.2285.
+initial: ../../examples/kernelbench/.cache/programs/custom_1_MXFP4_Decode_GEMV.py
+evaluator: ../../examples/kernelbench/evaluator.py
+config: ../../examples/kernelbench/config_mx_sonnet.yaml
+iterations: 50
+seeds: [3, 4]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+hit: 4.6143
+env: {KB_PROBLEM: custom/1_MXFP4_Decode_GEMV, KB_HOST: ceres.local, AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_sonnet: {config: ../../examples/kernelbench/config_mx_sonnet.yaml}
+  bon_sonnet: {kind: bestofn, config: ../../examples/kernelbench/config_mx_sonnet.yaml}

@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- KernelBench: two own problems, outside the KernelBench suite, copied into the cache by `prepare.py` (`problems/custom_*.py`).
+  - **`custom_1_MXFP4_Decode_GEMV`** (#93): bf16 activations [8, 4096] times an MXFP4 weight [14336, 4096] (packed E2M1, E8M0 scale per 32). U = 8.2 on an RTX 5090.
+  - **`custom_2_SlidingWindow_GQA_Decode`** (#94): GQA decode with a 2048-token window, 32 query and 8 KV heads. U = 2.95.
+  - **Configs:** each has its own (`config_mx_*`, `config_bf16_*`), because the generic prompt says float32.
+  - **Self-tests:** planted defects and a hand-written reference.
+- `roofline.py`: a problem may define `bound_bytes()` and `bound_flops()`; when it does, they replace the measured traffic and FlopCounterMode (which asserts on GQA SDPA).
+- The evaluator self-test (`selftest.py`): planted files take the initial program's suffix, so C defects are `*.c`.
+- `docs/field-guide.md` §7: phase 2b. On four problems outside KernelBench there were no WINs (4 TIE, 4 INCONCLUSIVE). Best-of-N ≤ 0.7 of the bound no longer predicts a win on its own (#92).
+- `experiments/study/`: phase-2b screens, preregistered calls, arm specs and the general scorer `analyze_phase2b.py` (#101).
 - `examples/stencil/`: evolve a C function for 8 Jacobi sweeps of a 27-point stencil on a 256³ float64 grid (#95).
   - **Score:** bar_ms / candidate_ms. The bar is the initial program, one sweep at a time under `omp parallel for`, built with the same flags and timed in the same process.
   - **Where it runs:** in a `gcc:14` container on an x86_64 host over SSH, with no network, read-only mounts, cores 0–15 and one evaluation at a time.
