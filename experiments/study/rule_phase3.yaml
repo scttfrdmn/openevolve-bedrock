@@ -1,0 +1,16 @@
+# Copyright 2026 Scott Friedman. Licensed under the Apache License, Version 2.0.
+#
+# Phase-3 rule (2026-12-16), written after phase 2b. Revision 2 plus the screen's stepping-stone
+# probe on the WIN side. Fitted (exploratory) on phases 2a and 2b; scored only on problems screened
+# after this file is merged. Revision 2 (rule_revision2.yaml) is scored on the same problems.
+mode: headroom_probe
+win_if_q_max_at_most: 0.7        # best-of-N's best is well below the bound ...
+win_if_probe_mean_gain_above: 0.0  # ... and a child of a good program beats its parent on average
+tie_if_q_max_at_least: 0.8       # best-of-N already near the bound: a tie
+# otherwise: no call (counts against coverage)
+
+# Design changes for phase 3 (not part of the call):
+bound: achieved     # U is an achieved value: a best-known construction, a proved optimum, or an
+                    # expert implementation measured on the same host. Loose ceilings (roofline,
+                    # FMA peak) are reported beside it, not used as U.
+seeds_per_arm: 5    # up front; 3 seeds left phase-2b intervals at ±0.06–0.10
