@@ -190,6 +190,12 @@ U_loose ≈ 12.7, is the only number above the reference. Where the time goes, i
 - the bar: 18 V(2,2) cycles (19 on two of the five instances) of 156 ms (7.1 WU), 127 WU in all.
 - the reference: 6 W(0,2) cycles, 37 WU in all.
 
+**U for the study: the reference, 3.40.** hypre lost to the bar, so the study (#129) uses the
+fastest achieved solver we have: `selftest/reference.c`, mean 3.401 over 5 evaluations (826 ms,
+37 WU). It is an achieved value, as #129 requires. It is not an independent expert code, and a
+candidate can beat it (q > 1). hypre (U 0.94) and the loose ceiling (U_loose 12.7) are reported
+beside it.
+
 ## Measured on janus (2026-12-16)
 
 All on janus, gcc 14.4.0, 16 threads, other processes below 0.3 CPUs throughout.
