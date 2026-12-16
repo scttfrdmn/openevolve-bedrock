@@ -1,0 +1,21 @@
+# Pre-specified +2 seeds (#101) for both attention pairs, whose A_c intervals at 3 seeds straddled +-0.05.
+# Phase 2b of the study (#92, #101): sliding-window GQA decode attention (#94) on ceres (RTX 5090).
+#   KB_PROBLEM=custom/2_SlidingWindow_GQA_Decode KB_HOST=ceres.local \
+#       oe-bedrock compare experiments/study/phase2b_attn_arms.yaml --out OUT
+#   oe-bedrock remeasure OUT --seeds 0,1,2,3
+# Rule revision 2 calls both models TIE (q_max 0.854 Sonnet 5.5, 0.859 Haiku 5.5). Seeds 0-2 at
+# 50 LLM calls, budget prefixes at 5, 10 and 50; hit at the screen's hit score (hit_q x U).
+initial: ../../examples/kernelbench/.cache/programs/custom_2_SlidingWindow_GQA_Decode.py
+evaluator: ../../examples/kernelbench/evaluator.py
+config: ../../examples/kernelbench/config_bf16_sonnet.yaml
+iterations: 50
+seeds: [3, 4]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+hit: 1.9752
+env: {KB_PROBLEM: custom/2_SlidingWindow_GQA_Decode, KB_HOST: ceres.local, AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_sonnet: {config: ../../examples/kernelbench/config_bf16_sonnet.yaml}
+  bon_sonnet: {kind: bestofn, config: ../../examples/kernelbench/config_bf16_sonnet.yaml}
+  evo_haiku: {config: ../../examples/kernelbench/config_bf16_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: ../../examples/kernelbench/config_bf16_haiku.yaml}
