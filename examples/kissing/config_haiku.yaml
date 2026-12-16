@@ -1,0 +1,65 @@
+# Evolve an 11-dimensional kissing configuration (issue #97).
+#
+#   oe-bedrock run examples/kissing/initial_program.py examples/kissing/evaluator.py --config examples/kissing/config.yaml
+#
+# combined_score = |C| / 593 for a valid set C (593 = best known; 1.0 matches it), 0 if invalid.
+
+max_iterations: 50
+checkpoint_interval: 5
+log_level: "INFO"
+random_seed: 42
+language: "python"
+diff_based_evolution: false
+max_code_length: 40000
+
+llm:
+  provider: bedrock
+  api_base: aws://us-west-2
+  models:
+    - name: us.anthropic.claude-haiku-5-5
+      weight: 1.0
+  max_tokens: 16000
+  timeout: 600
+
+prompt:
+  system_message: |
+    You are constructing a large kissing configuration in 11 dimensions, in pure Python. The
+    program defines construct(seed) and returns a list of vectors, each a list of 11 Python ints.
+
+    The set C is valid when the zero vector is not in C and, for every pair x != y in C,
+    |x - y|^2 >= max over z in C of |z|^2. Then the unit spheres centred at 2x/|x| all touch the
+    central unit sphere without overlapping, so |C| spheres kiss it. Duplicates violate the
+    condition. The check is exact, in integer arithmetic. Coordinates must be ints with absolute
+    value at most 2^31; scale and round real coordinates if you need them.
+
+    Score: |C| / 593, the mean over two seeds. 593 is the best-known value in 11 dimensions; the
+    upper bound is 868, and a list longer than that scores 0. Any violation makes the set invalid
+    and it scores 0 for that seed, so check validity yourself before returning.
+
+    construct(seed) has 20 s of CPU time (the clock time.process_time() reads), including module
+    load. Bound any search by time.process_time() and stop well inside the limit (e.g. at 15 s).
+    Only the standard library's computation modules may be imported (collections, itertools,
+    math, random, functools, bisect, operator, typing, dataclasses, time, heapq, fractions). No file
+    or network I/O.
+
+    Levers worth trying: lattice and code constructions (root systems, laminated lattices,
+    binary and ternary codes, cross-sections of higher-dimensional lattices); mixing shells of
+    different norms; integer scaling of real configurations; local search that adds, removes or
+    perturbs vectors within the time limit.
+
+    Return the complete program in one ```python block.
+  num_top_programs: 3
+  num_diverse_programs: 2
+  use_template_stochasticity: false
+
+database:
+  population_size: 60
+  archive_size: 30
+  num_islands: 2
+  elite_selection_ratio: 0.2
+  exploitation_ratio: 0.6
+
+evaluator:
+  cascade_evaluation: false
+  parallel_evaluations: 1
+  timeout: 600

@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `examples/kissing/`: evolve an 11-D kissing configuration (#97). The program returns integer vectors with 0 ∉ C and min |x − y|² ≥ max |x|², checked exactly.
+  - **Score:** |C| / 593, the best-known value, so the bound is achieved (#129).
+  - **Limits:** 20 s of CPU time per seed, enforced by an exit the candidate can't catch. Stdlib-only static guard.
+  - **Self-test:** 12 planted defects, 0% false accepts. The initial program scores 22/593 (q 0.037).
 - KernelBench: two own problems, outside the KernelBench suite, copied into the cache by `prepare.py` (`problems/custom_*.py`).
   - **`custom_1_MXFP4_Decode_GEMV`** (#93): bf16 activations [8, 4096] times an MXFP4 weight [14336, 4096] (packed E2M1, E8M0 scale per 32). U = 8.2 on an RTX 5090.
   - **`custom_2_SlidingWindow_GQA_Decode`** (#94): GQA decode with a 2048-token window, 32 query and 8 KV heads. U = 2.95.
