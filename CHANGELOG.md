@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `examples/kissing/`: the disguised problem (#135). `KISSING_TRANSFORM=<seed>` checks the same condition with Q(v) = |Tv|² for a fixed random unimodular T (`transform.py`, det ±1, entries ≤ 3). The problem is still exactly 11-D kissing, and 593 is still achieved, but published constructions don't apply as written. `make_disguised.py` writes `config_disguised{,_haiku}.yaml` and `initial_program_disguised.py`. The prompt gives the Gram matrix and names neither the problem nor 593.
 - `examples/multigrid/`: evolve a C solver for −∇·(a∇u) = f on a 255³ vertex grid, zero Dirichlet boundary, 7-point operator, smooth random coefficients with contrast 10 (#96, a phase-3 problem under #129).
   - **Score:** median over 5 fresh instances of bar_ms / candidate_ms. The bar is the initial program, textbook V(2,2) cycles with weighted Jacobi, built with the same flags and timed in the same process: 2.80–2.83 s per solve on janus.
   - **Where it runs:** as the stencil, in a `gcc:14` container on janus over SSH, with the same guard, symbol check, busy-host check and isolation.

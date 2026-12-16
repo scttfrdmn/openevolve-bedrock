@@ -126,3 +126,51 @@ def test_configs_load_with_every_key_known_and_describe_the_problem(name, model)
     for fact in ("construct(seed)", "11 Python ints", "|x - y|^2 >= max over z in C of |z|^2", "/ 593",
                  "868", "20 s of CPU time", "2^31", "```python"):
         assert fact in msg, fact
+
+
+# --- #135: the disguised problem ------------------------------------------------------------------
+
+def _tr():
+    spec = importlib.util.spec_from_file_location("kissing_transform", EX / "transform.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_the_transform_is_unimodular_and_small():
+    t = _tr()
+    T = t.unimodular(1)
+    Ti = t.inverse(T)
+    eye = [[int(i == j) for j in range(11)] for i in range(11)]
+    assert [[sum(T[i][k] * Ti[k][j] for k in range(11)) for j in range(11)] for i in range(11)] == eye
+    assert max(abs(v) for r in T for v in r) <= 3 and T != eye and t.unimodular(1) == T
+
+
+def test_disguised_check_is_the_kissing_check_on_ty(monkeypatch):
+    t = _tr()
+    T, Ti = t.unimodular(1), t.inverse(t.unimodular(1))
+    mapped = [t.apply(Ti, r) for r in _roots()]                  # y = T^-1 r, so Ty = r
+    assert ev.check_set(mapped, T)[:2] == (220, None)
+    assert ev.check_set(_roots(), T)[0] == 0                     # the plain construction fails as written
+    assert ev.check_set(mapped)[0] == 0                          # and the mapped one fails the plain check
+    monkeypatch.setenv("KISSING_TRANSFORM", "1")
+    m = ev.evaluate(str(EX / "initial_program_disguised.py"))
+    assert m["combined_score"] == pytest.approx(22 / 593) and m["invalid"] == 0
+    monkeypatch.delenv("KISSING_TRANSFORM")
+    assert ev.evaluate(str(EX / "initial_program_disguised.py"))["combined_score"] == 0.0
+
+
+@pytest.mark.parametrize("name, model", [("config_disguised.yaml", "sonnet"), ("config_disguised_haiku.yaml", "haiku")])
+def test_disguised_configs_state_g_and_not_the_problem(name, model):
+    from openevolve.config import Config, load_config
+    raw = yaml.safe_load((EX / name).read_text())
+    assert _unknown_keys(raw, Config()) == []
+    cfg = load_config(str(EX / name))
+    assert [m.name for m in cfg.llm.models] == [f"us.anthropic.claude-{model}-5-5"]
+    msg = cfg.prompt.system_message
+    t = _tr()
+    for row in t.gram(t.unimodular(1)):
+        assert "[" + ", ".join(f"{v:3d}" for v in row) + "]" in msg
+    for word in ("kissing", "593", "sphere", "lattice", "root", "E8", "Leech", "|x|"):
+        assert word.lower() not in msg.lower(), word
+    assert "Q(y - y') >= max over z in C of Q(z)" in msg and "868" in msg
