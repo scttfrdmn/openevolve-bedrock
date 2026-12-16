@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `experiments/study/rule_phase3.yaml`: the phase-3 rule. It is revision 2 plus the screen's probe on the WIN side, with achieved bounds and 5 seeds per arm (#129).
 - KernelBench: two own problems, outside the KernelBench suite, copied into the cache by `prepare.py` (`problems/custom_*.py`).
   - **`custom_1_MXFP4_Decode_GEMV`** (#93): bf16 activations [8, 4096] times an MXFP4 weight [14336, 4096] (packed E2M1, E8M0 scale per 32). U = 8.2 on an RTX 5090.
   - **`custom_2_SlidingWindow_GQA_Decode`** (#94): GQA decode with a 2048-token window, 32 query and 8 KV heads. U = 2.95.
