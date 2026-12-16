@@ -227,11 +227,31 @@ best-of-N's best is ≤ 0.7 of the bound. The screen's plateau, stepping-stone a
 nothing, and its preregistered criteria (b) and (e) were refuted. One problem (L2-93) defeated
 every rule: both arms stayed near 0.15 of the bound.
 
+**Phase 2b** froze that headroom rule and scored it on four problems outside KernelBench, with
+8 pairs. The problems:
+- a list-scheduling heuristic against CP-SAT (qsched case 2);
+- an MXFP4 decode GEMV (U 8.2) and a sliding-window GQA decode (U 2.95) on an RTX 5090;
+- a 27-point stencil in C on 16 CPU threads (U 14.5).
+
+Results ([#92], \$246.29 LLM):
+- **No WINs:** 4 TIE, 4 INCONCLUSIVE.
+- **TIE calls:** all 3 scored ones were right.
+- **WIN calls:** of the 3 pairs with best-of-N ≤ 0.7, the stencil with Sonnet tied, and the MXFP4 and
+  stencil pairs with Haiku stayed inconclusive after 5 seeds.
+- **Default screen rules:** declined to call those three; their stepping-stone probe was ≤ 0 on all
+  of them.
+
+The headroom there needed one large restructuring (a fused dequantising GEMV; temporal
+blocking), not a series of fusions. Evolution found it in some seeds and not others.
+
 **In practice:** run best-of-N with the model you'd use, at 30–60 samples, and compare its best
 with a measured bound.
-- If it's ≤ 0.7 of the bound, evolution is likely to pay.
-- If it's ≥ 0.8, it isn't.
-- A best-of-N curve still climbing at 30–120 samples was, in 7 of 8 cases, a sign the loop would win.
+- If it's ≥ 0.8 of the bound, evolution won't pay (8 of 8 scored TIE calls across both phases).
+- If it's ≤ 0.7, evolution paid in 11 of 14 KernelBench pairs and in 0 of 3 other pairs. Expect a
+  win only if single children of good programs improve on their parents (the screen's probe), and
+  budget 5+ seeds per arm. Evolution's results vary widely from seed to seed.
+- A best-of-N curve still climbing at 30–120 samples was, in 7 of 8 KernelBench cases, a sign the
+  loop would win.
 
 ## 8. Checklist
 
