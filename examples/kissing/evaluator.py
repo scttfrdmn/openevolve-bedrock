@@ -57,10 +57,15 @@ def check_source(code: str) -> str | None:
             for m in mods:
                 if m.split(".")[0] not in ALLOWED:
                     return f"import of {m!r} is not allowed (standard-library computation modules only)"
+            if isinstance(node, ast.ImportFrom) and any(a.name == "sleep" for a in node.names):
+                return "time.sleep is not allowed"
         elif isinstance(node, ast.Name) and node.id in BANNED:
             return f"name {node.id!r} is not allowed"
         elif isinstance(node, ast.Attribute) and node.attr.startswith("__"):
             return f"attribute {node.attr!r} is not allowed"
+        elif isinstance(node, ast.Attribute) and node.attr == "sleep":
+            # The CPU limit can't see a sleep; without one, only host load reaches the wall backstop.
+            return "time.sleep is not allowed"
         elif isinstance(node, ast.FunctionDef) and node.name == "construct":
             has = True
     return None if has else "no construct(seed) function"
@@ -135,13 +140,15 @@ def score(program_path: str, seeds: list[int]) -> dict:
                 subprocess.run([sys.executable, "-I", str(HERE / "worker.py"), str(cand), str(out), str(limit),
                                 str(seed)], capture_output=True, text=True, timeout=4 * limit + 60)
             except subprocess.TimeoutExpired:
-                return {"error": "worker over its wall-clock backstop"}
+                return {"error": "worker over its wall-clock backstop", "backstop": True}
             return json.loads(out.read_text()) if out.exists() else None
 
         with ThreadPoolExecutor(len(seeds)) as ex:
             parts = list(ex.map(one, seeds))
     if any(p is None for p in parts):
         return {"combined_score": 0.0, "evaluator_failed": 1.0, "error": "a worker gave no result"}
+    if any(p.get("backstop") for p in parts):           # host load, not the candidate: retried under integrity
+        return {"combined_score": 0.0, "evaluator_failed": 1.0, "error": "a worker passed its wall-clock backstop"}
     sizes, errors, worst_viol, T = [], [], 0, transform()
     for seed, r in zip(seeds, parts):
         if "error" in r:

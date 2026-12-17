@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `experiments/study/phase3_kissing_disguised_{screen.json,prereg.md,arms.yaml}` (#135, #129): the frozen screen-2 calls and the 5-seed compare spec.
 - `examples/kissing/`: the disguised problem (#135). `KISSING_TRANSFORM=<seed>` checks the same condition with Q(v) = |Tv|² for a fixed random unimodular T (`transform.py`, det ±1, entries ≤ 3). The problem is still exactly 11-D kissing, and 593 is still achieved, but published constructions don't apply as written. `make_disguised.py` writes `config_disguised{,_haiku}.yaml` and `initial_program_disguised.py`. The prompt gives the Gram matrix and names neither the problem nor 593. The initial set is ±e₁. The first version used ±T⁻¹eᵢ, which hands over a Q-orthonormal frame: every Sonnet screen sample above q 0.9 built the plain construction on it.
 - `examples/multigrid/`: evolve a C solver for −∇·(a∇u) = f on a 255³ vertex grid, zero Dirichlet boundary, 7-point operator, smooth random coefficients with contrast 10 (#96, a phase-3 problem under #129).
   - **Score:** median over 5 fresh instances of bar_ms / candidate_ms. The bar is the initial program, textbook V(2,2) cycles with weighted Jacobi, built with the same flags and timed in the same process: 2.80–2.83 s per solve on janus.
@@ -44,6 +45,9 @@ All notable changes to this project are documented here. The format follows
   - **Initial program:** greedy in the given order, 0.83 (trn2gemm 0.91).
 - `docs/field-guide.md` §7: the multi-problem study's result. The loop wins where best-of-N plateaus well below the bound, and ties where it reaches it. A single headroom number predicts this as well as the full screen (#92).
 - `experiments/study/`: the phase-2a extra-seeds driver, the validity audit and the preregistered analysis. Also `rule_revision2.yaml`, the headroom-only rule frozen for phase 2b (#101).
+
+### Fixed
+- `examples/kissing/evaluator.py`: a worker past its wall-clock backstop is now an evaluator failure, retried under `OE_BEDROCK_FITNESS_INTEGRITY`, not a zero for that seed. Host load caused one such zero in the disguised screen. The guard now rejects `time.sleep`, which the CPU limit can't see; no candidate so far has used it.
 
 ### Added
 - The no-LLM arm (#104). `oe-bedrock tune` searches a declared space (a module with `SPACE` and `render(config, source)`) with `openevolve_bedrock.tuner`, scoring each rendered program with the evaluator. It logs outcome lines and writes `best/` and a checkpoint. `compare` takes `{kind: external, command: [...]}`, with `{initial}`, `{evaluator}`, `{out}`, `{iterations}`, `{seed}` and `{config}` placeholders, so a tuner, a solver or simulated annealing sits in the same table at an equal evaluation budget. `openevolve_bedrock.standin.space` is the stand-in's declared space.

@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """examples/kissing (#97): the exact check, the guard, the CPU limit and the configs, offline."""
 import dataclasses
+import json
+import subprocess
+import sys
 import importlib.util
 from pathlib import Path
 
@@ -67,6 +70,8 @@ def test_the_check_is_the_kissing_condition_on_mixed_norms():
     ("import numpy\ndef construct(seed):\n    return []\n", "import of 'numpy'"),
     ("def construct(seed):\n    return eval('[]')\n", "'eval'"),
     ("def build(seed):\n    return []\n", "no construct"),
+    ("import time\ndef construct(seed):\n    time.sleep(1)\n    return []\n", "sleep"),
+    ("from time import sleep\ndef construct(seed):\n    return []\n", "sleep"),
 ])
 def test_guard(code, why):
     assert why in ev.check_source(code)
@@ -80,15 +85,25 @@ def test_initial_program_scores_22_of_593_and_heldout_matches():
 
 def test_limit_is_cpu_time_and_cannot_be_swallowed(tmp_path, monkeypatch):
     monkeypatch.setenv("KISSING_EVAL_TIME_S", "0.5")
-    sleeper = tmp_path / "sleeper.py"
+    sleeper = tmp_path / "sleeper.py"                          # the guard bans sleep; the worker alone
     sleeper.write_text("import time\n" + (EX / "initial_program.py").read_text().replace(
         "    out = []", "    time.sleep(1.0)\n    out = []", 1))
-    assert ev.evaluate(str(sleeper))["combined_score"] == pytest.approx(22 / 593)
+    out = tmp_path / "0.json"
+    subprocess.run([sys.executable, "-I", str(EX / "worker.py"), str(sleeper), str(out), "0.5", "0"], check=True)
+    assert len(json.loads(out.read_text())["vectors"]) == 22
     spinner = tmp_path / "spinner.py"
     spinner.write_text("def construct(seed):\n    while True:\n        try:\n            sum(range(10 ** 6))\n"
                        "        except BaseException:\n            pass\n")
     m = ev.evaluate(str(spinner))
     assert m["combined_score"] == 0.0 and "CPU limit" in m["error"]
+
+
+def test_a_worker_past_its_wall_backstop_is_the_evaluator_s_failure(monkeypatch):
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], k.get("timeout"))
+    monkeypatch.setattr(ev.subprocess, "run", slow)
+    m = ev.evaluate(str(EX / "initial_program.py"))
+    assert m["evaluator_failed"] == 1.0 and m["combined_score"] == 0.0 and "backstop" in m["error"]
 
 
 def test_a_seed_dependent_set_scores_per_seed(tmp_path):
