@@ -1,0 +1,20 @@
+# Phase 3 of the study (#92, #129): the multigrid solver (#96), on janus.
+#   oe-bedrock compare experiments/study/phase3_multigrid_arms.yaml --out OUT
+#   oe-bedrock remeasure OUT --seeds 0,1,2,3
+# Re-screen (max_tokens 64000; phase3_multigrid_screen.json):
+#   Sonnet: q_max 1.099, TIE under revision 2 and P3. Its pair is deferred (about $300 at default effort).
+#   Haiku: q_max 0.769, no call under revision 2 or P3. This spec runs the Haiku pair.
+# The compare runs at max_tokens 128000: at 64000, Sonnet best-of-N truncated 10 of 30 samples.
+# Haiku truncated 1 of 70, so this changes little for it. Seeds 0-4 at 50 LLM calls, budget
+# prefixes at 5, 10 and 50. janus must be idle: the evaluator retries a busy host instead of scoring it.
+initial: ../../examples/multigrid/initial_program.c
+evaluator: ../../examples/multigrid/evaluator.py
+config: ../../examples/multigrid/config_haiku.yaml
+iterations: 50
+seeds: [0, 1, 2, 3, 4]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+env: {MULTIGRID_HOST: janus.local, AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_haiku: {config: ../../examples/multigrid/config_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: ../../examples/multigrid/config_haiku.yaml}

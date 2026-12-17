@@ -23,8 +23,8 @@ llm:
   models:
     - name: us.anthropic.claude-sonnet-5-5
       weight: 1.0
-  max_tokens: 32000
-  timeout: 900
+  max_tokens: 128000              # best-of-N writes the solver from scratch; at 64000 a third of one model's screen samples still truncated (#129)
+  timeout: 1800
 
 prompt:
   system_message: |
