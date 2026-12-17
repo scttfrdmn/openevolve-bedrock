@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- No-LLM arms for the phase-3 problems (#137), for `kind: external` in `compare`.
+  - `examples/multigrid/space.py`: the bar's textbook knobs, namely smoother (weighted Jacobi ω, red-black Gauss–Seidel, SOR ω), pre- and post-sweeps 0–3, V or W cycle, and coarsest grid.
+  - `examples/kissing/space.py`: an iterated greedy on one shell of integer vectors with entries ±1/±2, parameterised by shell norm, pool size, removal count and acceptance temperature, with no known construction embedded. In trial runs it gave 332 at norm 4, 220 at norm 2 and 206 at norm 6.
+  - Specs: `experiments/study/classical_{kissing,multigrid}_arms.yaml`, 50 evaluations and seeds 0–4, the same as the LLM arms' calls.
 - `experiments/study/phase3_kissing_disguised_{screen.json,prereg.md,arms.yaml}` (#135, #129): the frozen screen-2 calls and the 5-seed compare spec.
 - `examples/kissing/`: the disguised problem (#135). `KISSING_TRANSFORM=<seed>` checks the same condition with Q(v) = |Tv|² for a fixed random unimodular T (`transform.py`, det ±1, entries ≤ 3). The problem is still exactly 11-D kissing, and 593 is still achieved, but published constructions don't apply as written. `make_disguised.py` writes `config_disguised{,_haiku}.yaml` and `initial_program_disguised.py`. The prompt gives the Gram matrix and names neither the problem nor 593. The initial set is ±e₁. The first version used ±T⁻¹eᵢ, which hands over a Q-orthonormal frame: every Sonnet screen sample above q 0.9 built the plain construction on it.
 - `experiments/study/phase3_kissing_{screen.json,prereg.md,arms.yaml}` (#97, #129): the plain kissing screen, its frozen calls under P3 (Sonnet TIE, q_max 0.981; Haiku no call, 0.739) and the 5-seed compare spec.

@@ -1,0 +1,18 @@
+# Item 5 of the follow-ups to #92 (#137): a no-LLM tuner arm on the multigrid solver (#96).
+# Run from the repository (or snapshot) root, so --space resolves, after the phase-3 multigrid
+# compare (both time on janus):
+#   oe-bedrock compare experiments/study/classical_multigrid_arms.yaml --out OUT
+# Then merge OUT with that compare and remeasure all winners together at seeds 0-3.
+# The space is the bar's textbook knobs: smoother (weighted Jacobi, red-black Gauss-Seidel, SOR),
+# pre/post sweeps, V or W cycle, coarsest grid. 50 evaluations, as the LLM arms get 50 calls.
+initial: ../../examples/multigrid/initial_program.c
+evaluator: ../../examples/multigrid/evaluator.py
+config: ../../examples/multigrid/config.yaml
+iterations: 50
+seeds: [0, 1, 2, 3, 4]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+env: {MULTIGRID_HOST: janus.local}
+arms:
+  tune_multigrid: {kind: external, command: [oe-bedrock, tune, "{initial}", "{evaluator}", --space, examples/multigrid/space.py,
+                                             --budget, "{iterations}", --seed, "{seed}", --output, "{out}"]}
