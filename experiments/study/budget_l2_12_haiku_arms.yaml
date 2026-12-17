@@ -1,0 +1,16 @@
+# Longer budgets (#134), WIN side: KernelBench L2-12 with Haiku 5.5 on ceres, 300 LLM calls per run
+# (phase 2a: 50 calls, A_c +0.129 over 5 seeds). Same snapshot (snap3) evaluator, initial program and
+# config as phase 2a. Each run's best within 10/25/50/100/200/300 calls is re-measured together:
+#   PYTHONPATH=SNAP/src oe-bedrock compare budget_l2_12_haiku_arms.yaml --out OUT
+#   PYTHONPATH=SNAP/src oe-bedrock remeasure OUT --seeds 0,1,2,3 --budget 50,100,200,300
+initial: /Volumes/External HD/tmp/study/snap3/examples/kernelbench/.cache/programs/level2_12_Gemm_Multiply_LeakyReLU.py
+evaluator: /Volumes/External HD/tmp/study/snap3/examples/kernelbench/evaluator.py
+config: /Volumes/External HD/tmp/study/snap3/examples/kernelbench/config_haiku.yaml
+iterations: 300
+seeds: [0, 1, 2]
+pricing: ../../pricing.yaml
+budgets: [10, 25, 50, 100, 200, 300]
+env: {KB_PROBLEM: level2/12_Gemm_Multiply_LeakyReLU, KB_HOST: ceres.local, AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_haiku: {config: /Volumes/External HD/tmp/study/snap3/examples/kernelbench/config_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: /Volumes/External HD/tmp/study/snap3/examples/kernelbench/config_haiku.yaml}

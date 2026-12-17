@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `oe-bedrock remeasure --budget 50,100,...`: re-measures each run's best within each LLM-call budget, so one long run gives the winner at every shorter budget (#134). For evolution this is the checkpoint best at the largest checkpoint ≤ b; for best-of-N, the best sample with index ≤ b. Arms are reported as `<arm>@<b>`, compared only at the same budget. A program that wins at several budgets is scored once. The output goes to `remeasure_budgets.json`.
 - Training-score manipulations for the L2-12 mechanism test (#108), off by default. `OE_BEDROCK_SCORE_THRESHOLD=t` shows a score below t as 0; `OE_BEDROCK_SCORE_NOISE=σ` adds Gaussian noise, seeded per program. Either one hides the evaluator's other metrics from the search, since they reveal the score. Held-out scoring is untouched. The ledger keeps the true score as `score_true`, and `oe-bedrock remeasure --winner true` picks each run's winner by it, as best-of-N's winner is picked.
 - `examples/multigrid/`: evolve a C solver for −∇·(a∇u) = f on a 255³ vertex grid, zero Dirichlet boundary, 7-point operator, smooth random coefficients with contrast 10 (#96, a phase-3 problem under #129).
   - **Score:** median over 5 fresh instances of bar_ms / candidate_ms. The bar is the initial program, textbook V(2,2) cycles with weighted Jacobi, built with the same flags and timed in the same process: 2.80–2.83 s per solve on janus.
