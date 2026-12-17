@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `experiments/study/phase3_kissing_{screen.json,prereg.md,arms.yaml}` (#97, #129): the plain kissing screen, its frozen calls under P3 (Sonnet TIE, q_max 0.981; Haiku no call, 0.739) and the 5-seed compare spec.
 - `examples/kissing/`: evolve an 11-D kissing configuration (#97). The program returns integer vectors with 0 ∉ C and min |x − y|² ≥ max |x|², checked exactly.
   - **Score:** |C| / 593, the best-known value, so the bound is achieved (#129).
   - **Limits:** 20 s of CPU time per seed, enforced by an exit the candidate can't catch. Stdlib-only static guard.
