@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `experiments/study/seed_distribution.py` (#136): per-arm held-out q distribution (sd, 1 vs 2 Gaussian components by BIC, gap between modes) and, for each n from 3 up, the median A_c interval half-width and the fraction of n-seed draws with a decisive preregistered outcome. `n_needed` is the smallest n at which at least 80% of draws are decisive. Spec: `seeds_stencil_haiku_arms.yaml`, stencil with Haiku, seeds 5–19.
 - No-LLM arms for the phase-3 problems (#137), for `kind: external` in `compare`.
   - `examples/multigrid/space.py`: the bar's textbook knobs, namely smoother (weighted Jacobi ω, red-black Gauss–Seidel, SOR ω), pre- and post-sweeps 0–3, V or W cycle, and coarsest grid.
   - `examples/kissing/space.py`: an iterated greedy on one shell of integer vectors with entries ±1/±2, parameterised by shell norm, pool size, removal count and acceptance temperature, with no known construction embedded. In trial runs it gave 332 at norm 4, 220 at norm 2 and 206 at norm 6.
