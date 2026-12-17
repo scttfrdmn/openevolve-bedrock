@@ -199,3 +199,14 @@ def test_bf16_configs_load(model):
     assert [m.name for m in cfg.llm.models] == [f"us.anthropic.claude-{model}-5-5"]
     assert "bfloat16" in cfg.prompt.system_message and "float32 inputs" not in cfg.prompt.system_message
     assert "(float16 or TF32)" in cfg.prompt.system_message
+
+
+def test_mixed_config_is_the_haiku_config_with_an_80_20_ensemble():
+    """#138: only the model list differs from config_haiku.yaml, so the arm varies one thing."""
+    from openevolve.config import load_config
+    mix, hk = load_config(str(EXAMPLE / "config_mix.yaml")), load_config(str(EXAMPLE / "config_haiku.yaml"))
+    assert [(m.name, m.weight) for m in mix.llm.models] == [("us.anthropic.claude-haiku-5-5", 0.8),
+                                                            ("us.anthropic.claude-sonnet-5-5", 0.2)]
+    assert all(m.provider == "bedrock" for m in mix.llm.models)
+    assert mix.prompt.system_message == hk.prompt.system_message
+    assert (mix.max_iterations, mix.database.population_size) == (hk.max_iterations, hk.database.population_size)
