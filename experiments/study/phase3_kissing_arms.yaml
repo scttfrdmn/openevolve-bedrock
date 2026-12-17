@@ -1,0 +1,18 @@
+# Phase 3 of the study (#92, #129): the 11-D kissing configuration (#97), CPU-only evaluation.
+#   oe-bedrock compare experiments/study/phase3_kissing_arms.yaml --out OUT
+#   oe-bedrock remeasure OUT --seeds 0,1,2,3
+# Phase-3 protocol: Sonnet 5.5 alone and Haiku 5.5 alone, evolution and best-of-N, seeds 0-4 up
+# front at 50 LLM calls, budget prefixes at 5, 10 and 50.
+initial: ../../examples/kissing/initial_program.py
+evaluator: ../../examples/kissing/evaluator.py
+config: ../../examples/kissing/config.yaml
+iterations: 50
+seeds: [0, 1, 2, 3, 4]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+env: {AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_sonnet: {config: ../../examples/kissing/config.yaml}
+  bon_sonnet: {kind: bestofn, config: ../../examples/kissing/config.yaml}
+  evo_haiku: {config: ../../examples/kissing/config_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: ../../examples/kissing/config_haiku.yaml}
