@@ -155,9 +155,19 @@ def test_disguised_check_is_the_kissing_check_on_ty(monkeypatch):
     assert ev.check_set(mapped)[0] == 0                          # and the mapped one fails the plain check
     monkeypatch.setenv("KISSING_TRANSFORM", "1")
     m = ev.evaluate(str(EX / "initial_program_disguised.py"))
-    assert m["combined_score"] == pytest.approx(22 / 593) and m["invalid"] == 0
-    monkeypatch.delenv("KISSING_TRANSFORM")
-    assert ev.evaluate(str(EX / "initial_program_disguised.py"))["combined_score"] == 0.0
+    assert m["combined_score"] == pytest.approx(2 / 593) and m["invalid"] == 0
+
+
+def test_the_disguised_initial_program_carries_nothing_of_t_inverse():
+    # +-T^-1 e_i leaked a Q-orthonormal frame, and Sonnet built the plain construction on it (#135).
+    t = _tr()
+    G = t.gram(t.unimodular(1))
+    src = (EX / "initial_program_disguised.py").read_text()
+    ns = {}
+    exec(compile(src, "init", "exec"), ns)
+    vecs = ns["construct"](0)
+    assert vecs == [[1] + [0] * 10, [-1] + [0] * 10]
+    assert all(sum(v[i] * G[i][j] * v[j] for i in range(11) for j in range(11)) == G[0][0] > 1 for v in vecs)
 
 
 @pytest.mark.parametrize("name, model", [("config_disguised.yaml", "sonnet"), ("config_disguised_haiku.yaml", "haiku")])
