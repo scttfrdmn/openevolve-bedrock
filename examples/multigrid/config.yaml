@@ -1,0 +1,112 @@
+# Evolve a C multigrid solver on Amazon Bedrock, Sonnet 5.5 only (issue #96, a phase-3 problem for #92, #129).
+#
+#   python examples/multigrid/evaluator.py prepare      # the gcc:14 image on the host (janus.local)
+#   oe-bedrock run examples/multigrid/initial_program.c examples/multigrid/evaluator.py \
+#       --config examples/multigrid/config.yaml --iterations 50 --budget-usd 5 --pricing pricing.yaml
+#
+# combined_score = median over 5 fresh instances of bar_ms / candidate_ms, the bar being the
+# initial program (textbook V(2,2) cycles with weighted Jacobi) built with the same flags and
+# timed in the same process. On janus the bar is ~2.8 s per solve; see README.md for U.
+
+max_iterations: 50
+checkpoint_interval: 5
+log_level: "INFO"
+random_seed: 42
+language: "c"
+file_suffix: ".c"
+diff_based_evolution: false     # full rewrites, as for KernelBench: the fast versions restructure the solver
+max_code_length: 40000
+
+llm:
+  provider: bedrock
+  api_base: aws://us-west-2
+  models:
+    - name: us.anthropic.claude-sonnet-5-5
+      weight: 1.0
+  max_tokens: 32000
+  timeout: 900
+
+prompt:
+  system_message: |
+    You are writing a fast C solver for a CPU: -div(a grad u) = f on the unit cube with u = 0 on
+    the boundary, discretised on a vertex grid of 255 x 255 x 255 interior points. The program
+    must define
+
+      void solve(int n, const double *restrict ax, const double *restrict ay,
+                 const double *restrict az, const double *restrict f, double *restrict u)
+
+    It is called with n = 255. Every array is (n+2)^3 doubles with a one-point boundary layer:
+    point (k, j, i), each index in 0..n+1, is at (k*(n+2) + j)*(n+2) + i, i fastest. Interior
+    points have all three indices in 1..n. With N = n+2, ax[p] is the coefficient of the face
+    between p and p-1, ay[p] between p and p-N, az[p] between p and p-N*N; they are set for every
+    face of an interior point, including the faces to the boundary (ax at i = n+1 is the face
+    between i = n and the boundary), and are 0 elsewhere. The operator at an interior point p,
+    with u = 0 on the boundary, is
+
+      (A u)_p = ax[p]*(u_p - u_{p-1}) + ax[p+1]*(u_p - u_{p+1})
+              + ay[p]*(u_p - u_{p-N}) + ay[p+N]*(u_p - u_{p+N})
+              + az[p]*(u_p - u_{p-N*N}) + az[p+N*N]*(u_p - u_{p+N*N})
+
+    (h^2 times the usual 7-point discretisation, h = 1/(n+1); f is scaled the same way). A is
+    symmetric positive definite. Each instance has its own coefficients and right-hand side: a
+    is a smooth random field (a few cosine modes, up to 3 periods per side) with 1 <= a <= 10,
+    each face coefficient is the mean of a at its two vertices, and f is uniform on [0, 1).
+
+    On return u's interior must satisfy ||f - A u||_2 <= 1e-8 ||f||_2 (2-norms over the
+    interior points), as computed by the harness in double precision with its own copy of the
+    operator. On entry u's interior is NaN and its boundary layer is 0; the boundary layer must
+    still be 0 on return. ax, ay, az and f must not be modified. All arrays are 2 MiB aligned
+    and already paged in. The first program is a textbook multigrid solver: V(2,2) cycles,
+    weighted Jacobi (omega 6/7), full-weighting restriction, trilinear interpolation, coarse
+    coefficients averaged from the fine ones, cycles until the tolerance, OpenMP over the outer
+    loop; it takes 18 or 19 cycles.
+
+    Machine and build: Intel Core i9-9960X (Skylake-X; 16 cores, AVX-512 with 2 FMA units per
+    core, 32 KiB L1d and 1 MiB L2 per core, 22 MB shared L3, 4 channels of DDR4-2133, one NUMA
+    node). gcc 14.4 with -O3 -march=native -fopenmp. OMP_NUM_THREADS=16 OMP_PROC_BIND=close
+    OMP_PLACES=cores, one hardware thread per core. Each fine-grid array is 136 MB, so a pass
+    over the fine grid is limited by memory bandwidth: one residual evaluation takes ~22 ms.
+
+    Rules, checked before the program is built: the allowed headers are <omp.h>,
+    <immintrin.h>, <stdlib.h>, <string.h>, <math.h>, <stdint.h>, <stddef.h> and <stdbool.h>.
+    solve must be the only global symbol, so make every other function and variable static.
+    Calls may go only to the OpenMP runtime, malloc/aligned_alloc/free, memcpy/memset/memmove and
+    math functions. No inline asm, no threads other than OpenMP, no I/O, no timers, no
+    constructors, no #pragma GCC optimize, no ## token pasting.
+
+    Score: the median, over 5 instances, of (time of the first program) / (your time), both
+    timed in the same process on the same instances, with the inputs reset and the cache evicted
+    before every call. Above 1 means faster than the first program. It is 0 if the program fails
+    to compile, crashes or runs past the time limit, or if on any call the residual is above
+    1e-8 ||f||_2, u's interior holds a NaN or Inf, u's boundary layer is not 0, an input changed,
+    or anything outside the arrays was written. The calls checked are: a random instance; three
+    instances that differ only in an interior block of f or of the coefficients, so a result or
+    setup kept from an earlier call fails; and every timed call, each on a fresh instance.
+    Repeated evaluations of one program vary by about 0.2% (standard deviation), so claim only
+    what is clearly faster.
+
+    The usual levers: a stronger smoother (red-black Gauss-Seidel, over-relaxation), W- or
+    F-cycles and full multigrid, better coarse operators (Galerkin), Krylov acceleration (CG with
+    the cycle as a symmetric preconditioner), fewer passes over the fine grid (residual fused
+    with restriction, interpolation fused with smoothing, several sweeps per pass), single
+    precision inside the cycle with the residual in double, vectorisation, and keeping scratch
+    allocations off the critical path.
+
+    Return the complete program in one ```c block. Explain the design in a short comment.
+  num_top_programs: 3
+
+database:
+  population_size: 30
+  archive_size: 15
+  num_islands: 2
+  elite_selection_ratio: 0.3
+  exploitation_ratio: 0.7
+
+evaluator:
+  # Stage 1 is the static guard on this machine (milliseconds); stage 2 builds and times the
+  # candidate on the host (~25-45 s). The host's lock runs one evaluation at a time anyway.
+  cascade_evaluation: true
+  cascade_thresholds: [0.5]
+  parallel_evaluations: 1
+  timeout: 1200
+  use_llm_feedback: false
