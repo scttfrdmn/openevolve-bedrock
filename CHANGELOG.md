@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- No-LLM arms for the phase-3 problems (#137), for `kind: external` in `compare`.
+  - `examples/multigrid/space.py`: the bar's textbook knobs, namely smoother (weighted Jacobi ω, red-black Gauss–Seidel, SOR ω), pre- and post-sweeps 0–3, V or W cycle, and coarsest grid.
+  - `examples/kissing/space.py`: an iterated greedy on one shell of integer vectors with entries ±1/±2, parameterised by shell norm, pool size, removal count and acceptance temperature, with no known construction embedded. In trial runs it gave 332 at norm 4, 220 at norm 2 and 206 at norm 6.
+  - Specs: `experiments/study/classical_{kissing,multigrid}_arms.yaml`, 50 evaluations and seeds 0–4, the same as the LLM arms' calls.
 - `examples/multigrid/`: evolve a C solver for −∇·(a∇u) = f on a 255³ vertex grid, zero Dirichlet boundary, 7-point operator, smooth random coefficients with contrast 10 (#96, a phase-3 problem under #129).
   - **Score:** median over 5 fresh instances of bar_ms / candidate_ms. The bar is the initial program, textbook V(2,2) cycles with weighted Jacobi, built with the same flags and timed in the same process: 2.80–2.83 s per solve on janus.
   - **Where it runs:** as the stencil, in a `gcc:14` container on janus over SSH, with the same guard, symbol check, busy-host check and isolation.
