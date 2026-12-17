@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `examples/kernelbench/config_mix.yaml` and `experiments/study/mixed_l2_47_arms.yaml` (#138): a Haiku 0.8 / Sonnet 0.2 ensemble arm against dollar-matched best-of-N for each model on L2-47.
 - `experiments/study/seed_distribution.py` (#136): per-arm held-out q distribution (sd, 1 vs 2 Gaussian components by BIC, gap between modes) and, for each n from 3 up, the median A_c interval half-width and the fraction of n-seed draws with a decisive preregistered outcome. `n_needed` is the smallest n at which at least 80% of draws are decisive. Spec: `seeds_stencil_haiku_arms.yaml`, stencil with Haiku, seeds 5–19.
 - No-LLM arms for the phase-3 problems (#137), for `kind: external` in `compare`.
   - `examples/multigrid/space.py`: the bar's textbook knobs, namely smoother (weighted Jacobi ω, red-black Gauss–Seidel, SOR ω), pre- and post-sweeps 0–3, V or W cycle, and coarsest grid.
