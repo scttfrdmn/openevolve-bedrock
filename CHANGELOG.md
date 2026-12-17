@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `experiments/study/phase3_kissing_disguised_{screen.json,prereg.md,arms.yaml}` (#135, #129): the frozen screen-2 calls and the 5-seed compare spec.
+- `examples/kissing/`: the disguised problem (#135). `KISSING_TRANSFORM=<seed>` checks the same condition with Q(v) = |Tv|² for a fixed random unimodular T (`transform.py`, det ±1, entries ≤ 3). The problem is still exactly 11-D kissing, and 593 is still achieved, but published constructions don't apply as written. `make_disguised.py` writes `config_disguised{,_haiku}.yaml` and `initial_program_disguised.py`. The prompt gives the Gram matrix and names neither the problem nor 593. The initial set is ±e₁. The first version used ±T⁻¹eᵢ, which hands over a Q-orthonormal frame: every Sonnet screen sample above q 0.9 built the plain construction on it.
 - `experiments/study/phase3_kissing_{screen.json,prereg.md,arms.yaml}` (#97, #129): the plain kissing screen, its frozen calls under P3 (Sonnet TIE, q_max 0.981; Haiku no call, 0.739) and the 5-seed compare spec.
 - `oe-bedrock remeasure --budget 50,100,...`: re-measures each run's best within each LLM-call budget, so one long run gives the winner at every shorter budget (#134). For evolution this is the checkpoint best at the largest checkpoint ≤ b; for best-of-N, the best sample with index ≤ b. Arms are reported as `<arm>@<b>`, compared only at the same budget. A program that wins at several budgets is scored once. The output goes to `remeasure_budgets.json`.
 - Training-score manipulations for the L2-12 mechanism test (#108), off by default. `OE_BEDROCK_SCORE_THRESHOLD=t` shows a score below t as 0; `OE_BEDROCK_SCORE_NOISE=σ` adds Gaussian noise, seeded per program. Either one hides the evaluator's other metrics from the search, since they reveal the score. Held-out scoring is untouched. The ledger keeps the true score as `score_true`, and `oe-bedrock remeasure --winner true` picks each run's winner by it, as best-of-N's winner is picked.
@@ -46,6 +48,9 @@ All notable changes to this project are documented here. The format follows
   - **Initial program:** greedy in the given order, 0.83 (trn2gemm 0.91).
 - `docs/field-guide.md` §7: the multi-problem study's result. The loop wins where best-of-N plateaus well below the bound, and ties where it reaches it. A single headroom number predicts this as well as the full screen (#92).
 - `experiments/study/`: the phase-2a extra-seeds driver, the validity audit and the preregistered analysis. Also `rule_revision2.yaml`, the headroom-only rule frozen for phase 2b (#101).
+
+### Fixed
+- `examples/kissing/evaluator.py`: a worker past its wall-clock backstop is now an evaluator failure, retried under `OE_BEDROCK_FITNESS_INTEGRITY`, not a zero for that seed. Host load caused one such zero in the disguised screen. The guard now rejects `time.sleep`, which the CPU limit can't see; no candidate so far has used it.
 
 ### Added
 - The no-LLM arm (#104). `oe-bedrock tune` searches a declared space (a module with `SPACE` and `render(config, source)`) with `openevolve_bedrock.tuner`, scoring each rendered program with the evaluator. It logs outcome lines and writes `best/` and a checkpoint. `compare` takes `{kind: external, command: [...]}`, with `{initial}`, `{evaluator}`, `{out}`, `{iterations}`, `{seed}` and `{config}` placeholders, so a tuner, a solver or simulated annealing sits in the same table at an equal evaluation budget. `openevolve_bedrock.standin.space` is the stand-in's declared space.
