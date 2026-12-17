@@ -33,6 +33,7 @@ only the work directory mounted. Run ``prepare.py`` first. Environment:
     KB_REMOTE_DIR   work directory on the host (default: oeb-kernelbench, under ~)
     KB_IMAGE        container (default: pytorch/pytorch:2.9.1-cuda12.8-cudnn9-devel)
     KB_TIMEOUT      seconds per evaluation (default: 900)
+    KB_GPUS         docker's --gpus value (default: all); device=N pins one GPU of a shared host
     KB_HOME         local cache (default: examples/kernelbench/.cache)
 """
 
@@ -116,7 +117,7 @@ def run_remote(code: str, heldout_seed: int | None = None) -> dict:
     image = os.environ.get("KB_IMAGE", IMAGE)
     prob = f"problems/{problem().replace('/', '_')}.py"
     run = (f"cd ~/{d} && cat > cand/{name} && "
-           f"timeout {int(os.environ.get('KB_TIMEOUT', 900))} docker run --rm --gpus all --ipc=host --network none "
+           f"timeout {int(os.environ.get('KB_TIMEOUT', 900))} docker run --rm --gpus {shlex.quote(os.environ.get('KB_GPUS', 'all'))} --ipc=host --network none "
            f"-u $(id -u):$(id -g) -e HOME=/tmp -e USER=oeb -e LOGNAME=oeb -v $PWD:$PWD -w $PWD {shlex.quote(image)} "
            f"python eval_kb.py {prob} cand/{name} out/{name}.json"
            f"{'' if heldout_seed is None else ' ' + str(int(heldout_seed))} >/dev/null 2>out/{name}.err; "

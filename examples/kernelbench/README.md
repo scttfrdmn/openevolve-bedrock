@@ -100,4 +100,5 @@ The GPU host needs Docker with the NVIDIA runtime, usable without sudo, and SSH 
 | `KB_REMOTE_DIR` | `oeb-kernelbench` | work directory on the host, under `~` |
 | `KB_IMAGE` | `pytorch/pytorch:2.9.1-cuda12.8-cudnn9-devel` | container |
 | `KB_TIMEOUT` | 900 | seconds per GPU evaluation |
+| `KB_GPUS` | all | docker's `--gpus` value; `device=N` pins one GPU of a shared host |
 | `KB_HOME` | `examples/kernelbench/.cache` | local cache |
