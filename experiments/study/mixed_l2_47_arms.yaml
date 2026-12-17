@@ -1,0 +1,20 @@
+# Mixed-model evolution at equal dollars (#138), KernelBench L2-47 on vesta (RTX 4070 Ti SUPER), where
+# both Sonnet 5.5 and Haiku 5.5 won in phase 2a. Same snapshot (snap3) evaluator, initial program and
+# prompt as phase 2a; config_mix.yaml is config_haiku.yaml with an 80/20 Haiku/Sonnet ensemble.
+#   evo_mix:        evolution, 50 calls, models sampled per iteration by weight (seeded);
+#   bon_sonnet_usd: Sonnet best-of-N until evo_mix's LLM $ at the same seed (#103);
+#   bon_haiku_usd:  Haiku best-of-N until the same $, capped at 6 x 50 = 300 samples.
+# The phase-2a L2-47 runs (evo/bon x sonnet/haiku) are the baseline; every winner is re-measured together.
+#   PYTHONPATH=SNAP/src oe-bedrock compare mixed_l2_47_arms.yaml --out OUT
+initial: /Volumes/External HD/tmp/study/snap3/examples/kernelbench/.cache/programs/level2_47_Conv3d_Mish_Tanh.py
+evaluator: /Volumes/External HD/tmp/study/snap3/examples/kernelbench/evaluator.py
+config: ../../examples/kernelbench/config_mix.yaml
+iterations: 50
+seeds: [0, 1, 2]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+env: {KB_PROBLEM: level2/47_Conv3d_Mish_Tanh, KB_HOST: vesta.local, AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_mix: {config: ../../examples/kernelbench/config_mix.yaml}
+  bon_sonnet_usd: {kind: bestofn, config: /Volumes/External HD/tmp/study/snap3/examples/kernelbench/config_sonnet.yaml, match: {arm: evo_mix, by: usd}}
+  bon_haiku_usd: {kind: bestofn, config: /Volumes/External HD/tmp/study/snap3/examples/kernelbench/config_haiku.yaml, match: {arm: evo_mix, by: usd, max_factor: 6}}

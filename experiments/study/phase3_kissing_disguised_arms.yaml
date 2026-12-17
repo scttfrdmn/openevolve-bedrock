@@ -1,0 +1,21 @@
+# Phase 3 of the study (#92, #129): the disguised 11-D kissing problem (#135), CPU-only evaluation.
+#   oe-bedrock compare experiments/study/phase3_kissing_disguised_arms.yaml --out OUT
+#   oe-bedrock remeasure OUT --seeds 0,1,2,3
+# Screen 2 (initial set ±e1; phase3_kissing_disguised_screen.json): Sonnet q_max 0.037, so WIN under
+# revision 2 and P3. Every sample ran LLL on G and returned the lattice's 22 minimal vectors.
+# Haiku q_max 0.505: WIN under revision 2; P3 makes no call (probe gain -0.007).
+# The plain problem's Sonnet q_max was 0.981 (recall of the published construction). Same protocol
+# as phase3_kissing_arms.yaml: seeds 0-4 up front at 50 LLM calls, budget prefixes at 5, 10 and 50.
+initial: ../../examples/kissing/initial_program_disguised.py
+evaluator: ../../examples/kissing/evaluator.py
+config: ../../examples/kissing/config_disguised.yaml
+iterations: 50
+seeds: [0, 1, 2, 3, 4]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+env: {KISSING_TRANSFORM: "1", AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_sonnet: {config: ../../examples/kissing/config_disguised.yaml}
+  bon_sonnet: {kind: bestofn, config: ../../examples/kissing/config_disguised.yaml}
+  evo_haiku: {config: ../../examples/kissing/config_disguised_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: ../../examples/kissing/config_disguised_haiku.yaml}

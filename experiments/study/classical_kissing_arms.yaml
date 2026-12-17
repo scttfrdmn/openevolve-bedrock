@@ -1,0 +1,17 @@
+# Item 5 of the follow-ups to #92 (#137): a no-LLM search arm on the 11-D kissing problem (#97).
+# Run from the repository (or snapshot) root, so --space resolves:
+#   oe-bedrock compare experiments/study/classical_kissing_arms.yaml --out OUT
+# Then merge OUT with the phase-3 kissing compare and remeasure all winners together at seeds 0-3.
+# The rendered program is an iterated greedy on one shell of small integer vectors; no known
+# construction is embedded. `tune` searches its parameters at 50 evaluations, as the LLM arms get
+# 50 calls.
+initial: ../../examples/kissing/initial_program.py
+evaluator: ../../examples/kissing/evaluator.py
+config: ../../examples/kissing/config.yaml
+iterations: 50
+seeds: [0, 1, 2, 3, 4]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+arms:
+  tune_kissing: {kind: external, command: [oe-bedrock, tune, "{initial}", "{evaluator}", --space, examples/kissing/space.py,
+                                           --budget, "{iterations}", --seed, "{seed}", --output, "{out}"]}

@@ -117,6 +117,22 @@ def test_heldout_passes_the_seed_to_the_host_and_refuses_an_old_host(monkeypatch
     assert ev.evaluate(str(prog))["combined_score"] == 0.9 and ".json >/dev/null" in cmds[-1]   # search: no seed
 
 
+def test_kb_gpus_pins_the_container_to_one_gpu_of_a_shared_host(monkeypatch, tmp_path):
+    monkeypatch.setattr(ev, "check_source", lambda code: None)
+    monkeypatch.setenv("KB_PROBLEM", "level2/12_Gemm_Multiply_LeakyReLU")
+    monkeypatch.setenv("KB_HOST", "gpu")
+    cmds = []
+    monkeypatch.setattr(ev, "ssh", lambda cmd, timeout, stdin=None: cmds.append(cmd) or SimpleNamespace(
+        stdout=json.dumps({"correct": True, "speedup_vs_bar": 1.0}), stderr=""))
+    prog = tmp_path / "p.py"
+    prog.write_text("x = 1\n")
+    ev.evaluate(str(prog))
+    assert " --gpus all " in cmds[-1]
+    monkeypatch.setenv("KB_GPUS", "device=3")
+    ev.evaluate(str(prog))
+    assert " --gpus device=3 " in cmds[-1] and "--gpus all" not in cmds[-1]
+
+
 def test_an_eval_kb_crash_is_an_evaluator_failure_not_a_wrong_answer(monkeypatch, tmp_path):
     """On a 16 GB GPU the bar's max-autotune compile crashed next to the candidate; eval_kb.py reports
     'evaluator error: ...' and the run must not archive that as the candidate's 0 (2026-12-07)."""
@@ -183,3 +199,14 @@ def test_bf16_configs_load(model):
     assert [m.name for m in cfg.llm.models] == [f"us.anthropic.claude-{model}-5-5"]
     assert "bfloat16" in cfg.prompt.system_message and "float32 inputs" not in cfg.prompt.system_message
     assert "(float16 or TF32)" in cfg.prompt.system_message
+
+
+def test_mixed_config_is_the_haiku_config_with_an_80_20_ensemble():
+    """#138: only the model list differs from config_haiku.yaml, so the arm varies one thing."""
+    from openevolve.config import load_config
+    mix, hk = load_config(str(EXAMPLE / "config_mix.yaml")), load_config(str(EXAMPLE / "config_haiku.yaml"))
+    assert [(m.name, m.weight) for m in mix.llm.models] == [("us.anthropic.claude-haiku-5-5", 0.8),
+                                                            ("us.anthropic.claude-sonnet-5-5", 0.2)]
+    assert all(m.provider == "bedrock" for m in mix.llm.models)
+    assert mix.prompt.system_message == hk.prompt.system_message
+    assert (mix.max_iterations, mix.database.population_size) == (hk.max_iterations, hk.database.population_size)
