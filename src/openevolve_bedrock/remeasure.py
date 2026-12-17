@@ -59,6 +59,34 @@ def _best_file(run_dir: Path) -> Optional[Path]:
     return Path(files[0]) if files else None
 
 
+def _true_best_file(run_dir: Path) -> Optional[Path]:
+    """The run's program with the highest true training score (#108). Under a training-score
+    manipulation the run's ``best/`` is chosen by the score the search saw; best-of-N's winner is
+    chosen by its true score, so for a like-for-like comparison this picks the evolution winner
+    the same way: the highest ``score_true`` in the run's ledger, its code from the last
+    checkpoint. Falls back to ``best/`` for a run without ``score_true`` lines."""
+    led = run_dir.parent / "ledger.jsonl"
+    last: Dict[str, dict] = {}
+    for r in (_ledger.read(led) if led.exists() else []):
+        if r.get("kind") == "outcome" and r.get("program_id"):
+            last[r["program_id"]] = r
+    scored = {pid: r["score_true"] for pid, r in last.items()
+              if r.get("class") == integrity.SCORED and isinstance(r.get("score_true"), (int, float))}
+    if not scored:
+        return _best_file(run_dir)
+    cks = sorted((run_dir / "checkpoints").glob("checkpoint_*"), key=lambda d: int(d.name.split("_")[1]))
+    for pid in sorted(scored, key=scored.get, reverse=True):
+        f = cks[-1] / "programs" / f"{pid}.json" if cks else None
+        if f and f.exists():
+            best = _best_file(run_dir)
+            out = run_dir.parent / "true_best" / f"best_program{best.suffix if best else '.py'}"
+            out.parent.mkdir(exist_ok=True)
+            out.write_text(json.loads(f.read_text())["code"])
+            (out.parent / "info.json").write_text(json.dumps({"program_id": pid, "score_true": scored[pid]}))
+            return out
+    return _best_file(run_dir)
+
+
 def welch(a: List[float], b: List[float]):
     """Difference of means a - b with a Welch 95% interval (None when either has < 2 values)."""
     if not a or not b:
@@ -77,7 +105,8 @@ def welch(a: List[float], b: List[float]):
 
 
 def run(compare_dir: str, seeds: Sequence[int] = (0, 1, 2, 3), repeats: int = 1, evaluator: Optional[str] = None,
-        initial: Optional[str] = None, order_seed: int = 0) -> dict:
+        initial: Optional[str] = None, order_seed: int = 0, winner: str = "best") -> dict:
+    """``winner``: ``best`` (the run's ``best/``) or ``true`` (the highest true training score, #108)."""
     root = Path(compare_dir)
     res = json.loads((root / "results.json").read_text())
     spec = res.get("spec") or {}
@@ -101,7 +130,8 @@ def run(compare_dir: str, seeds: Sequence[int] = (0, 1, 2, 3), repeats: int = 1,
     for r in res.get("runs", []):
         if r.get("error"):
             continue
-        f = _best_file(root / r["arm"] / f"s{r['seed']}" / "run")
+        rd = root / r["arm"] / f"s{r['seed']}" / "run"
+        f = _true_best_file(rd) if winner == "true" else _best_file(rd)
         if f:
             progs[f"{r['arm']}/s{r['seed']}"] = {"arm": r["arm"], "seed": r["seed"], "path": str(f)}
     jobs = [(name, s, k) for name in progs for s in seeds for k in range(repeats)]
