@@ -1,0 +1,19 @@
+# How many seeds a pair needs (#136): the 27-point stencil with Haiku 5.5 on janus. At 5 seeds,
+# evolution's held-out q split into two groups (0.217 x2, 0.326 x3; 2 components by BIC), and
+# A_c was +0.035 (-0.041..+0.112), INCONCLUSIVE. Seeds 5-19 here, with the same snapshot (snap8)
+# evaluator, initial program and config as phase 2b, give 20 runs per arm with seeds 0-4. Merge
+# with phase 2b's stencil compare_all, re-measure all 40 winners together at seeds 0-3, then:
+#   python experiments/study/seed_distribution.py OUT/remeasure.json --bound 14.4512 --evo evo_haiku --bon bon_haiku
+# janus must be idle: the evaluator retries a busy host instead of scoring it.
+initial: /Volumes/External HD/tmp/study/snap8/examples/stencil/initial_program.c
+evaluator: /Volumes/External HD/tmp/study/snap8/examples/stencil/evaluator.py
+config: /Volumes/External HD/tmp/study/snap8/examples/stencil/config_haiku.yaml
+iterations: 50
+seeds: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+hit: 7.7256
+env: {STENCIL_HOST: janus.local, AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_haiku: {config: /Volumes/External HD/tmp/study/snap8/examples/stencil/config_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: /Volumes/External HD/tmp/study/snap8/examples/stencil/config_haiku.yaml}
