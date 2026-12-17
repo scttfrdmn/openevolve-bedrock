@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `experiments/study/phase3_multigrid_{screen.json,prereg.md,arms.yaml}` (#96, #129): the re-screen's frozen calls (Sonnet TIE at q_max 1.099; Haiku no call at 0.769) and the Haiku compare spec.
 - `examples/kernelbench/evaluator.py`: `KB_GPUS` sets docker's `--gpus` value (default `all`). `device=N` pins the container to one GPU of a shared host, for a cross-hardware re-measure on one GPU of a shared H200 box.
 - `examples/kernelbench/config_mix.yaml` and `experiments/study/mixed_l2_47_arms.yaml` (#138): a Haiku 0.8 / Sonnet 0.2 ensemble arm against dollar-matched best-of-N for each model on L2-47.
 - `experiments/study/seed_distribution.py` (#136): per-arm held-out q distribution (sd, 1 vs 2 Gaussian components by BIC, gap between modes) and, for each n from 3 up, the median A_c interval half-width and the fraction of n-seed draws with a decisive preregistered outcome. `n_needed` is the smallest n at which at least 80% of draws are decisive. Spec: `seeds_stencil_haiku_arms.yaml`, stencil with Haiku, seeds 5–19.
@@ -57,7 +58,7 @@ All notable changes to this project are documented here. The format follows
 - `experiments/study/`: the phase-2a extra-seeds driver, the validity audit and the preregistered analysis. Also `rule_revision2.yaml`, the headroom-only rule frozen for phase 2b (#101).
 
 ### Fixed
-- `examples/multigrid/config*.yaml`: `max_tokens` 32000 → 64000. In the first screen, Sonnet 5.5 hit the limit on 27 of 30 best-of-N samples and Haiku 5.5 on 16 of 60. Adaptive thinking took the whole budget before any answer text, and the 3 Sonnet samples that finished used about 29k tokens. Effort stays at the model default, as in phases 1–2b (#96, #129).
+- `examples/multigrid/config*.yaml`: `max_tokens` 32000 → 128000, and `timeout` 900 → 1800 s. In the first screen, Sonnet 5.5 hit the limit on 27 of 30 best-of-N samples and Haiku 5.5 on 16 of 60. Adaptive thinking took the whole budget before any answer text, and the 3 Sonnet samples that finished used about 29k tokens. At 64000, Sonnet best-of-N still hit the limit on 10 of 30 samples (median 56k output tokens), while evolution children hit it on 0 of 15. Effort stays at the model default, as in phases 1–2b (#96, #129).
 - `examples/kissing/evaluator.py`: a worker past its wall-clock backstop is now an evaluator failure, retried under `OE_BEDROCK_FITNESS_INTEGRITY`, not a zero for that seed. Host load caused one such zero in the disguised screen. The guard now rejects `time.sleep`, which the CPU limit can't see; no candidate so far has used it.
 
 ### Added
