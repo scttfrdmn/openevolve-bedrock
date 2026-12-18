@@ -116,11 +116,16 @@ def run_remote(code: str, heldout_seed: int | None = None) -> dict:
     d = remote_dir()
     image = os.environ.get("KB_IMAGE", IMAGE)
     prob = f"problems/{problem().replace('/', '_')}.py"
+    box = name.removesuffix(".py")
+    # `timeout` only kills the docker client: a candidate spinning in a kernel kept its container, and
+    # the GPU, busy for 28 h and under every later timing on that host (2026-12-18). Name the
+    # container and remove it whatever way the run ends.
     run = (f"cd ~/{d} && cat > cand/{name} && "
-           f"timeout {int(os.environ.get('KB_TIMEOUT', 900))} docker run --rm --gpus {shlex.quote(os.environ.get('KB_GPUS', 'all'))} --ipc=host --network none "
+           f"timeout -k 10 {int(os.environ.get('KB_TIMEOUT', 900))} docker run --rm --name {box} --gpus {shlex.quote(os.environ.get('KB_GPUS', 'all'))} --ipc=host --network none "
            f"-u $(id -u):$(id -g) -e HOME=/tmp -e USER=oeb -e LOGNAME=oeb -v $PWD:$PWD -w $PWD {shlex.quote(image)} "
            f"python eval_kb.py {prob} cand/{name} out/{name}.json"
            f"{'' if heldout_seed is None else ' ' + str(int(heldout_seed))} >/dev/null 2>out/{name}.err; "
+           f"docker rm -f {box} >/dev/null 2>&1; "
            f"cat out/{name}.json 2>/dev/null || tail -c 1500 out/{name}.err; rm -f cand/{name}")
     p = ssh(run, timeout=int(os.environ.get("KB_TIMEOUT", 900)) + 120, stdin=code)
     line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("{")), None)

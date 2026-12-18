@@ -58,6 +58,9 @@ All notable changes to this project are documented here. The format follows
 - `experiments/study/`: the phase-2a extra-seeds driver, the validity audit and the preregistered analysis. Also `rule_revision2.yaml`, the headroom-only rule frozen for phase 2b (#101).
 
 ### Fixed
+- KernelBench evaluator: a candidate that outlived `KB_TIMEOUT` kept its container, and the GPU, busy:
+  `timeout` kills only the docker client. Containers are now named and force-removed after every run.
+  On ceres one such container ran for 28 h under later timings (#134, #147).
 - `examples/multigrid/config*.yaml`: `max_tokens` 32000 → 128000, and `timeout` 900 → 1800 s. In the first screen, Sonnet 5.5 hit the limit on 27 of 30 best-of-N samples and Haiku 5.5 on 16 of 60. Adaptive thinking took the whole budget before any answer text, and the 3 Sonnet samples that finished used about 29k tokens. At 64000, Sonnet best-of-N still hit the limit on 10 of 30 samples (median 56k output tokens), while evolution children hit it on 0 of 15. Effort stays at the model default, as in phases 1–2b (#96, #129).
 - `examples/kissing/evaluator.py`: a worker past its wall-clock backstop is now an evaluator failure, retried under `OE_BEDROCK_FITNESS_INTEGRITY`, not a zero for that seed. Host load caused one such zero in the disguised screen. The guard now rejects `time.sleep`, which the CPU limit can't see; no candidate so far has used it.
 
