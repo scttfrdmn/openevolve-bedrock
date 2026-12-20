@@ -348,7 +348,10 @@ def test_locally_the_bar_and_the_reference_solve_every_instance(harness_objs):
     ref = _run_local(harness_objs, EX / "selftest" / "reference.c")
     assert ref["correct"] and ref["max_rel_residual"] <= 1e-8
     b = _run_local(harness_objs, EX / "initial_program.c", mode="bound")
-    assert b["bound"] and len(b["bar_runs"]) == 5 and b["wu_ms"] > 0 and b["loose_ms"] == pytest.approx(10 * b["wu_ms"])
+    # The harness prints wu_ms and loose_ms rounded to 4 decimals each, so 10 * wu_ms can be off by up to
+    # 10 * 0.00005 + 0.00005 (0.7728 vs 10 * 0.0773 on a fast CI runner).
+    assert b["bound"] and len(b["bar_runs"]) == 5 and b["wu_ms"] > 0
+    assert b["loose_ms"] == pytest.approx(10 * b["wu_ms"], abs=6e-4)
 
 
 # Each defect the harness itself catches (the rest are the static guard's or run.sh's), and where.
