@@ -3,6 +3,7 @@
 """examples/kernelbench: static rejection, remote-result handling and config (no GPU needed)."""
 import importlib.util
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -131,6 +132,23 @@ def test_kb_gpus_pins_the_container_to_one_gpu_of_a_shared_host(monkeypatch, tmp
     monkeypatch.setenv("KB_GPUS", "device=3")
     ev.evaluate(str(prog))
     assert " --gpus device=3 " in cmds[-1] and "--gpus all" not in cmds[-1]
+
+
+def test_a_timed_out_candidate_container_is_removed(monkeypatch, tmp_path):
+    """`timeout` kills only the docker client; the container must be named and force-removed
+    after the run, or a hung kernel keeps the GPU busy under every later timing (2026-12-18)."""
+    monkeypatch.setattr(ev, "check_source", lambda code: None)
+    monkeypatch.setenv("KB_PROBLEM", "level2/12_Gemm_Multiply_LeakyReLU")
+    monkeypatch.setenv("KB_HOST", "gpu")
+    cmds = []
+    monkeypatch.setattr(ev, "ssh", lambda cmd, timeout, stdin=None: cmds.append(cmd) or SimpleNamespace(
+        stdout=json.dumps({"correct": True, "speedup_vs_bar": 1.0}), stderr=""))
+    prog = tmp_path / "p.py"
+    prog.write_text("x = 1\n")
+    ev.evaluate(str(prog))
+    box = re.search(r"--name (cand-[0-9a-f]{12}) ", cmds[-1]).group(1)
+    run_at, rm_at = cmds[-1].index("docker run"), cmds[-1].index(f"docker rm -f {box}")
+    assert "timeout -k " in cmds[-1] and run_at < rm_at < cmds[-1].index("cat out/")
 
 
 def test_an_eval_kb_crash_is_an_evaluator_failure_not_a_wrong_answer(monkeypatch, tmp_path):
