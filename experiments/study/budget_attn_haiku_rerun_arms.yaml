@@ -1,0 +1,17 @@
+# #134 re-run (2026-12-18): the runs whose training scores were distorted by a hung GPU process on ceres.
+# Same spec as experiments/study/budget_attn_haiku_arms.yaml except: these seeds only, and the snap20
+# evaluator (identical timing; removes timed-out containers, #148).
+# Longer budgets (#134), TIE side: sliding-window GQA decode (#94) with Haiku 5.5 on ceres, 300 LLM
+# calls per run (phase 2b: 50 calls, q_max 0.86, A_c -0.000 over 5 seeds). Same snapshot (snap7)
+# evaluator, initial program and config as phase 2b. Re-measured at 50/100/200/300 calls, as for L2-12.
+initial: /Volumes/External HD/tmp/study/snap7/examples/kernelbench/.cache/programs/custom_2_SlidingWindow_GQA_Decode.py
+evaluator: /Volumes/External HD/tmp/study/snap20/examples/kernelbench/evaluator.py
+config: /Volumes/External HD/tmp/study/snap7/examples/kernelbench/config_bf16_haiku.yaml
+iterations: 300
+seeds: [0, 1, 2]
+pricing: /Volumes/External HD/tmp/study/snap13/pricing.yaml
+budgets: [10, 25, 50, 100, 200, 300]
+env: {KB_HOME: "/Volumes/External HD/tmp/study/snap7/examples/kernelbench/.cache", KB_PROBLEM: custom/2_SlidingWindow_GQA_Decode, KB_HOST: ceres.local, AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_haiku: {config: /Volumes/External HD/tmp/study/snap7/examples/kernelbench/config_bf16_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: /Volumes/External HD/tmp/study/snap7/examples/kernelbench/config_bf16_haiku.yaml}

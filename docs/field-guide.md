@@ -249,9 +249,98 @@ with a measured bound.
 - If it's ≥ 0.8 of the bound, evolution won't pay (8 of 8 scored TIE calls across both phases).
 - If it's ≤ 0.7, evolution paid in 11 of 14 KernelBench pairs and in 0 of 3 other pairs. Expect a
   win only if single children of good programs improve on their parents (the screen's probe), and
-  budget 5+ seeds per arm. Evolution's results vary widely from seed to seed.
+  budget seeds by the rule below. Evolution's results vary widely from seed to seed.
 - A best-of-N curve still climbing at 30–120 samples was, in 7 of 8 KernelBench cases, a sign the
   loop would win.
+
+**Phase 3** ([#129]) scored both rules on problems outside performance tuning, with Sonnet 5.5 and
+Haiku 5.5 pairs:
+- the 11-dimensional kissing configuration (integer vectors; bound 593, the best known);
+- the same problem disguised by a random unimodular change of basis, so published constructions
+  don't apply unless the model undoes it;
+- a multigrid Poisson solver in C on 16 threads.
+
+Its rule ("P3") is the headroom rule with the probe added on the WIN side. Over 5 scored pairs:
+
+| rule | calls | correct | ended INCONCLUSIVE | no call |
+|---|---|---|---|---|
+| P3 | 2 | 2 | 0 | 3 |
+| headroom only | 3 | 2 | 1 | 2 |
+
+Where neither rule called, one pair ended WIN and one INCONCLUSIVE. The multigrid Sonnet pair (a TIE
+call) was not run.
+
+**Best-of-N can be recall.** On plain kissing, Sonnet's best-of-N reached 0.98 of the bound by
+writing out published constructions, and the pair tied. Disguised, the same model's best-of-N
+reached 0.04. Evolution then won by +0.54 of the bound: in every seed it found a lattice-reduction
+step within 3–6 calls, and a child built the construction on it. On a well-known problem, measure
+headroom on a disguised version, or the screen measures memory.
+
+**Where the advantage comes from** ([#108], L2-12, Sonnet, 5 seeds).
+- **Baseline:** evolution beat best-of-N by +0.23.
+- **Noisy fitness:** evolution kept 72% of that lead when its fitness was noised at twice the
+  improvement size.
+- **No fitness signal:** it kept 66% when scores below 0.9 of the bound were reported as 0. No child
+  reached 0.9, so parents were chosen with no fitness signal.
+- **Reading:** about two-thirds of the lead came from revising earlier programs, and a third from
+  fitness-guided selection.
+
+**Against a classical tuner** ([#137]), a no-LLM search over the obvious parameters with the same 50
+evaluations:
+- **Kissing:** evolution beat the tuner by +0.31 to +0.37, and Haiku best-of-N tied it (+0.05,
+  CI −0.03..+0.13).
+- **Multigrid:** Haiku best-of-N and the tuner were level (−0.01).
+
+On both problems Haiku best-of-N did no better than the sweep. Run the sweep first; it costs nothing
+in LLM spend.
+
+**Mixed models, at equal dollars** ([#138], L2-47).
+- An 80/20 Haiku/Sonnet ensemble tied Sonnet best-of-N given the same spend (+0.01, CI −0.06..+0.09).
+- Haiku evolution alone matched Sonnet best-of-N (q 0.24 vs 0.25) at a ninth of the cost
+  (\$0.32 vs \$2.89 per run).
+
+**Seeds** ([#136]). Stencil with Haiku was rerun at 20 seeds per arm, with all 40 winners re-measured
+together.
+- **Result:** the pair was a TIE (−0.006, CI −0.036..+0.023). The split seen at 5 seeds did not hold up.
+- **Effect of seed count:** subsampling gave a decisive call 3% of the time at 5 seeds, 24% at 10 and
+  81% at 15.
+- **Rule:** estimate both arms' sd from 5 seeds and compute n₀ = t²(sd_evo² + sd_bon²)/0.05².
+  Plan about 2·n₀ seeds per arm; here that is about 17.
+- **Run a pair's arms interleaved in time.** Seeds 0–4 and 5–19 ran three days apart, and evolution's
+  mean differed between the batches by 0.07 (post hoc, p 0.01), while best-of-N's did not.
+
+**Budget** ([#134]). L2-12 and sliding-window attention were run with Haiku at 300 calls, 3 seeds per
+arm. Each run's best after 10, 25, 50, 100, 200 and 300 calls was re-measured.
+- **L2-12 (a WIN at 50 calls in phase 2a):** best-of-N levelled off at 0.56–0.58 of the bound from
+  25 calls on. Evolution kept climbing, from 0.57 at 10 calls to 0.83 at 300. A_c was +0.09 at 50
+  calls (not significant over 3 seeds) and +0.25 (CI +0.11..+0.39) at 300.
+- **Attention (a TIE):** both arms stayed at 0.85–0.94 at every budget, and A_c stayed within ±0.03.
+  One best-of-N seed reached 0.99 at 200 calls, so the remaining headroom could be reached; the loop
+  didn't reach it more often.
+- **Reading:** where best-of-N plateaus well below the bound, the loop's lead at 50 calls understates
+  what more budget buys. Where best-of-N is near the bound, more budget doesn't create a lead.
+- **What went wrong:** a hung candidate kept ceres's GPU busy for 28 h and inflated scores by up to 2×,
+  differently for each program. `timeout` had killed only the docker client. Ten runs were repeated
+  after the fix ([#148]): candidate containers are now named and force-removed.
+
+**Hardware** ([#147]). All 14 problems' winners were re-measured on an H200, with U recomputed there,
+next to a same-day re-measure on the RTX 5090.
+- **H200:** 9 of the 15 phase-2a WINs held, which is partial against the preregistered thresholds
+  of 12 and 7. All 15 kept A_c > 0, and no pair moved against the loop.
+- **The 6 lost WINs:**
+  - 2 were also lost on the same 5090 the same week, so they are re-measurement drift, not hardware
+    ([#149]);
+  - 1 lost a program that fails on sm_90;
+  - 2 kept positive estimates whose intervals touch 0;
+  - 1 (L2-49 Haiku) became a TIE.
+- **Sizes changed:** L2-78 Haiku went from +0.81 to +0.50, and L2-50 Haiku from +0.41 to +0.18.
+  L2-22 and L2-95 with Sonnet grew.
+- **Reading:** both arms selected on 5090 timings. The loop's advantage carries over to another GPU
+  in sign, but its size is specific to the GPU the search timed on. Search on the hardware you will
+  deploy to.
+- **Drift on the same GPU:** a week apart, re-measured scores moved by up to 35% on some problems,
+  with the four held-out seeds agreeing to 0.2% within each session ([#149]). Compare arms only
+  within one re-measure session. Treat absolute q values and U as per-session.
 
 ## 8. Checklist
 
@@ -287,3 +376,12 @@ with a measured bound.
 [#92]: https://github.com/scttfrdmn/openevolve-bedrock/issues/92
 [#101]: https://github.com/scttfrdmn/openevolve-bedrock/issues/101
 [#45]: https://github.com/scttfrdmn/openevolve-bedrock/issues/45
+[#108]: https://github.com/scttfrdmn/openevolve-bedrock/issues/108
+[#129]: https://github.com/scttfrdmn/openevolve-bedrock/issues/129
+[#134]: https://github.com/scttfrdmn/openevolve-bedrock/issues/134
+[#136]: https://github.com/scttfrdmn/openevolve-bedrock/issues/136
+[#137]: https://github.com/scttfrdmn/openevolve-bedrock/issues/137
+[#138]: https://github.com/scttfrdmn/openevolve-bedrock/issues/138
+[#147]: https://github.com/scttfrdmn/openevolve-bedrock/issues/147
+[#148]: https://github.com/scttfrdmn/openevolve-bedrock/pull/148
+[#149]: https://github.com/scttfrdmn/openevolve-bedrock/issues/149

@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `docs/field-guide.md` §7: phase 3 and the follow-up experiments.
+  - Recall: disguised kissing turned a TIE into a WIN.
+  - Mechanism: about 2/3 of the loop's lead came from revising parents.
+  - Baselines: classical tuners, and mixed models at equal dollars.
+  - Seeds needed per pair.
+  - Budget: the loop's lead grows from 50 to 300 calls where best-of-N plateaus.
+  - H200 re-measure: 9 of 15 WINs held; all 15 kept a positive A_c.
+  - Same-GPU drift between sessions.
+  - Refs #129, #108, #137, #138, #136, #134, #147, #149.
+- `experiments/study/h200/`: the #147 re-measure kit (`run.sh`, `noise_kb.py`, `analyze.py`), and the #134 re-run specs.
 - `experiments/study/phase3_multigrid_{screen.json,prereg.md,arms.yaml}` (#96, #129): the re-screen's frozen calls (Sonnet TIE at q_max 1.099; Haiku no call at 0.769) and the Haiku compare spec.
 - `examples/kernelbench/evaluator.py`: `KB_GPUS` sets docker's `--gpus` value (default `all`). `device=N` pins the container to one GPU of a shared host, for a cross-hardware re-measure on one GPU of a shared H200 box.
 - `examples/kernelbench/config_mix.yaml` and `experiments/study/mixed_l2_47_arms.yaml` (#138): a Haiku 0.8 / Sonnet 0.2 ensemble arm against dollar-matched best-of-N for each model on L2-47.
