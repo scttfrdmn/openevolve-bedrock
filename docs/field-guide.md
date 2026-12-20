@@ -323,24 +323,44 @@ arm. Each run's best after 10, 25, 50, 100, 200 and 300 calls was re-measured.
   differently for each program. `timeout` had killed only the docker client. Ten runs were repeated
   after the fix ([#148]): candidate containers are now named and force-removed.
 
-**Hardware** ([#147]). All 14 problems' winners were re-measured on an H200, with U recomputed there,
-next to a same-day re-measure on the RTX 5090.
-- **H200:** 9 of the 15 phase-2a WINs held, which is partial against the preregistered thresholds
-  of 12 and 7. All 15 kept A_c > 0, and no pair moved against the loop.
-- **The 6 lost WINs:**
-  - 2 were also lost on the same 5090 the same week, so they are re-measurement drift, not hardware
-    ([#149]);
+**Hardware** ([#147], [#149]). Phase 2a found its pairs on two GPUs:
+- an RTX 5090 (ceres): 9 problems;
+- an RTX 4070 Ti SUPER (vesta): L1-12, L2-30, L2-47, L2-93 and L2-95.
+
+All 14 problems' winners were re-measured on an H200, on the 5090, and (for the vesta problems) on
+vesta, with U recomputed on each GPU.
+- **Same GPU, a week or more later:** all 15 WINs and all 8 TIEs keep their outcome.
+  - A_c moves by at most 0.023.
+  - Per-program scores stay within 0.97–1.10 of phase 2a.
+  - Rebooting ceres changed scores by under 1%.
+- **Another GPU:** 12 of the 21 WIN pairs moved to a GPU other than the one they were found on keep
+  WIN. All 21 keep A_c > 0, and no pair moved against the loop.
+
+  | move | WINs kept |
+  |---|---|
+  | 5090 → H200 | 5/9 |
+  | 4070 Ti SUPER → 5090 | 3/6 |
+  | 4070 Ti SUPER → H200 | 4/6 |
+
+  Per-program scores moved by 0.59–1.51× from the 4070 Ti SUPER to the 5090.
+- **H200 against the preregistration:** 9 of 15 WINs held, which is partial against the thresholds
+  of 12 and 7. Of the 6 WINs it lost:
   - 1 lost a program that fails on sm_90;
-  - 2 kept positive estimates whose intervals touch 0;
-  - 1 (L2-49 Haiku) became a TIE.
-- **Sizes changed:** L2-78 Haiku went from +0.81 to +0.50, and L2-50 Haiku from +0.41 to +0.18.
-  L2-22 and L2-95 with Sonnet grew.
-- **Reading:** both arms selected on 5090 timings. The loop's advantage carries over to another GPU
-  in sign, but its size is specific to the GPU the search timed on. Search on the hardware you will
-  deploy to.
-- **Drift on the same GPU:** a week apart, re-measured scores moved by up to 35% on some problems,
-  with the four held-out seeds agreeing to 0.2% within each session ([#149]). Compare arms only
-  within one re-measure session. Treat absolute q values and U as per-session.
+  - 1 (L2-49 Haiku) became a TIE;
+  - 4 kept positive estimates whose intervals reach 0. Two of these, L2-30 Haiku and L2-95 Haiku,
+    hold on vesta and are lost on both other GPUs.
+- **Sizes changed:** L2-78 Haiku went from +0.81 to +0.50 on the H200, and L2-50 Haiku from +0.41 to
+  +0.18. L2-22 and L2-95 with Sonnet grew.
+- **Reading:** both arms selected on the GPU the pair ran on. The loop's advantage carries over to
+  other GPUs in sign, but whether it stays significant, and its size, depend on the GPU the search
+  timed on. Search on the hardware you will deploy to.
+- **Re-measuring:**
+  - Compare a run's scores only with scores from the same GPU.
+  - U comes from a separately timed bar and the roofline's measured rates, and it moves more than
+    scores do. L2-47 on vesta went from 3.15 to 2.64. A_c sizes scale with 1/U, so recompute U in
+    the session whose sizes you report.
+  - Time the bar with the evaluator's numerics. PyTorch leaves cuDNN TF32 on by default, and an
+    early screen that kept the default timed L2-93's bar 5× too fast.
 
 ## 8. Checklist
 
