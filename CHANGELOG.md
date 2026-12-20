@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
 ### Added
 - `docs/field-guide.md` §7: phase 3 and the follow-up experiments.
   - Recall: disguised kissing turned a TIE into a WIN.
@@ -66,15 +68,6 @@ All notable changes to this project are documented here. The format follows
   - **Initial program:** greedy in the given order, 0.83 (trn2gemm 0.91).
 - `docs/field-guide.md` §7: the multi-problem study's result. The loop wins where best-of-N plateaus well below the bound, and ties where it reaches it. A single headroom number predicts this as well as the full screen (#92).
 - `experiments/study/`: the phase-2a extra-seeds driver, the validity audit and the preregistered analysis. Also `rule_revision2.yaml`, the headroom-only rule frozen for phase 2b (#101).
-
-### Fixed
-- KernelBench evaluator: a candidate that outlived `KB_TIMEOUT` kept its container, and the GPU, busy:
-  `timeout` kills only the docker client. Containers are now named and force-removed after every run.
-  On ceres one such container ran for 28 h under later timings (#134, #147).
-- `examples/multigrid/config*.yaml`: `max_tokens` 32000 → 128000, and `timeout` 900 → 1800 s. In the first screen, Sonnet 5.5 hit the limit on 27 of 30 best-of-N samples and Haiku 5.5 on 16 of 60. Adaptive thinking took the whole budget before any answer text, and the 3 Sonnet samples that finished used about 29k tokens. At 64000, Sonnet best-of-N still hit the limit on 10 of 30 samples (median 56k output tokens), while evolution children hit it on 0 of 15. Effort stays at the model default, as in phases 1–2b (#96, #129).
-- `examples/kissing/evaluator.py`: a worker past its wall-clock backstop is now an evaluator failure, retried under `OE_BEDROCK_FITNESS_INTEGRITY`, not a zero for that seed. Host load caused one such zero in the disguised screen. The guard now rejects `time.sleep`, which the CPU limit can't see; no candidate so far has used it.
-
-### Added
 - The no-LLM arm (#104). `oe-bedrock tune` searches a declared space (a module with `SPACE` and `render(config, source)`) with `openevolve_bedrock.tuner`, scoring each rendered program with the evaluator. It logs outcome lines and writes `best/` and a checkpoint. `compare` takes `{kind: external, command: [...]}`, with `{initial}`, `{evaluator}`, `{out}`, `{iterations}`, `{seed}` and `{config}` placeholders, so a tuner, a solver or simulated annealing sits in the same table at an equal evaluation budget. `openevolve_bedrock.standin.space` is the stand-in's declared space.
 - `oe-bedrock screen screen.yaml`: the study's pre-run predictors per model (#106, #92).
   - **Headroom:** q of the bar and of the initial program against a bound U.
@@ -83,6 +76,13 @@ All notable changes to this project are documented here. The format follows
   - **Stepping stones:** children of 3 correct parents, with no population.
   - **Noise:** σ from re-evaluation, and σ/δ.
   - **Output:** a regime call per model (TIE-headroom / TIE-noise / TIE-oneshot / WIN-compounding / WIN-rescue / INCONCLUSIVE) from rules whose defaults reproduce the measured calibration cases. `prereg.md` carries the calls and the sha256 of screen.json and of the rules.
+
+### Fixed
+- KernelBench evaluator: a candidate that outlived `KB_TIMEOUT` kept its container, and the GPU, busy:
+  `timeout` kills only the docker client. Containers are now named and force-removed after every run.
+  On ceres one such container ran for 28 h under later timings (#134, #147).
+- `examples/multigrid/config*.yaml`: `max_tokens` 32000 → 128000, and `timeout` 900 → 1800 s. In the first screen, Sonnet 5.5 hit the limit on 27 of 30 best-of-N samples and Haiku 5.5 on 16 of 60. Adaptive thinking took the whole budget before any answer text, and the 3 Sonnet samples that finished used about 29k tokens. At 64000, Sonnet best-of-N still hit the limit on 10 of 30 samples (median 56k output tokens), while evolution children hit it on 0 of 15. Effort stays at the model default, as in phases 1–2b (#96, #129).
+- `examples/kissing/evaluator.py`: a worker past its wall-clock backstop is now an evaluator failure, retried under `OE_BEDROCK_FITNESS_INTEGRITY`, not a zero for that seed. Host load caused one such zero in the disguised screen. The guard now rejects `time.sleep`, which the CPU limit can't see; no candidate so far has used it.
 
 ## [0.4.0] - 2026-12-06
 
@@ -356,7 +356,8 @@ All notable changes to this project are documented here. The format follows
   GPT-6.1 Sol on Mantle and `bedrock-runtime`; GPT-6.1 Sol cache writes and
   reads; one ensemble mixing Converse, Mantle and `bedrock-runtime` models.
 
-[Unreleased]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/scttfrdmn/openevolve-bedrock/compare/v0.1.0...v0.2.0
