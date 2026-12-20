@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `examples/covering/` (#153, study phase 4): the (18, 7, 4) covering design. The score is 126 / (number of blocks), where 126 is the best-known size from the La Jolla Covering Repository (CC-BY-4.0); an invalid covering scores 0. The check is exact over all 3060 four-subsets, and each candidate gets 20 s of CPU time in its own process. The greedy initial program gives 174 blocks (q 0.724). The self-test has 1 null and 11 planted defects, with 0% false accepts. Compare spec: `experiments/study/phase4_covering_arms.yaml`.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added
