@@ -18,6 +18,9 @@ Study phase 4. The program defines `solve(n, edges, seed)` and returns each vert
   load. The prompt asks for 2 s, which leaves a margin. The alarm exits the worker outright. The
   static guard is the kissing example's, and it also rejects `time.sleep`. The score depends on
   how much search fits in 2 s, so it depends a little on the host's CPU. The host is recorded.
+- **Host:** `MAXCUT_HOST=HOST` runs the worker on HOST over ssh, under the host's `python3 -I`.
+  The CPU limit applies there. Unset, it runs locally. The study's phase-4 runs use
+  `MAXCUT_HOST=janus.local`, with the LLM loop on the Mac.
 - **Held-out:** `evaluate_heldout(seed)` uses the graphs of seeds 1000·(seed+1) and
   1000·(seed+1)+1.
 - **Initial program:** one greedy pass, q 0.710 (held-out 0.699–0.712). A plain 1 s annealer
