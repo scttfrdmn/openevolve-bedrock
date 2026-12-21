@@ -10,7 +10,7 @@ iterations: 50
 seeds: [0, 1, 2, 3, 4]
 pricing: ../../pricing.yaml
 budgets: [5, 10, 50]
-env: {AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+env: {SYMREG_HOST: janus.local, AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
 arms:
   evo_sonnet: {config: ../../examples/symreg/config.yaml}
   bon_sonnet: {kind: bestofn, config: ../../examples/symreg/config.yaml}
