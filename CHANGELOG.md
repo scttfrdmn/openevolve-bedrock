@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `examples/covering/` (#153, study phase 4): the (18, 7, 4) covering design. The score is 126 / (number of blocks), where 126 is the best-known size from the La Jolla Covering Repository (CC-BY-4.0); an invalid covering scores 0. The check is exact over all 3060 four-subsets, and each candidate gets 20 s of CPU time in its own process. The greedy initial program gives 174 blocks (q 0.724). The self-test has 1 null and 11 planted defects, with 0% false accepts. Compare spec: `experiments/study/phase4_covering_arms.yaml`.
 - `examples/symreg/`: symbolic regression on a hidden formula (#153, study phase 4).
   - **Problem:** `problem.py` generates the formula from a seed and takes the first seed that passes frozen filters (seed 15).
   - **Score:** max(0, 1 − NMSE) on unseen points from [0.5, 4]³, a wider box than the 64 shown points from [1, 3]³. The generating formula scores 1.0, so U = 1 is achieved.
