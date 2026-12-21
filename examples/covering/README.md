@@ -12,6 +12,9 @@ block. Fewer blocks is better.
   1000. Points must be ints (not bool or float); a block may be any iterable of 7 of them.
 - **Isolation:** the candidate runs in its own process per seed, with 20 s of CPU time
   (`COVERING_EVAL_TIME_S`). The worker and the static guard are the kissing example's.
+- **Host:** `COVERING_HOST=HOST` runs the worker on HOST over ssh, under the host's `python3 -I`.
+  The CPU limit applies there. Unset, it runs locally. The study's phase-4 runs use
+  `COVERING_HOST=janus.local`, with the LLM loop on the Mac.
 - **Held-out:** `evaluate_heldout(seed)` uses seeds 1000·(seed+1) and 1000·(seed+1)+1.
 - **Initial program:** a point-by-point greedy. Each still-uncovered 4-subset starts a block,
   and the block is filled with the points that cover the most uncovered 4-subsets. 174 blocks,

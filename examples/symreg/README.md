@@ -23,6 +23,9 @@ generated from a seed by `problem.py`, so no published answer exists.
 - **Isolation:** the candidate runs in its own process per seed, with 10 s of CPU time
   (`SYMREG_EVAL_TIME_S`). The static guard is the kissing example's: standard-library computation
   modules only, no I/O, no dunder attributes.
+- **Host:** `SYMREG_HOST=HOST` runs the worker on HOST over ssh, under the host's `python3 -I`.
+  The CPU limit applies there. Unset, it runs locally. The study's phase-4 runs use
+  `SYMREG_HOST=janus.local`, with the LLM loop on the Mac.
 - **Initial program:** the quadratic least-squares fit, q 0.379 (held-out 0.371).
 - **Self-test:** `selftest/` holds the generating formula as reference (1.0), 2 nulls and 11
   planted defects. 0% false accepts.
