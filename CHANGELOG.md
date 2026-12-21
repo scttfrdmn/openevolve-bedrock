@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `examples/maxcut/` (#153, study phase 4): a max-cut heuristic on random 3-regular ±1-weighted graphs (400 vertices, 3 graphs per seed). The score is the mean over 6 graphs of cut / best-known cut. Best-known cuts for all 30 training and held-out graphs are in `best_known.json`, from CP-SAT (120 s, hinted) and simulated annealing, via `make_best_known.py` (needs `ortools`, not a dependency). Each `solve` call gets 2.5 s of CPU time. The greedy initial program gives q 0.710, and a 1 s annealer gives 0.953. The self-test has 1 null and 10 planted defects, with 0% false accepts. Compare spec: `experiments/study/phase4_maxcut_arms.yaml`.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

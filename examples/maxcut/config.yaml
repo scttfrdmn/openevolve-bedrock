@@ -1,0 +1,61 @@
+# A max-cut heuristic for sparse spin-glass graphs (#153, study phase 4).
+#
+#   oe-bedrock run examples/maxcut/initial_program.py examples/maxcut/evaluator.py --config examples/maxcut/config.yaml
+#
+# combined_score = mean over 6 graphs of cut / best-known cut (1.0 matches the best known).
+
+max_iterations: 50
+checkpoint_interval: 5
+log_level: "INFO"
+random_seed: 42
+language: "python"
+diff_based_evolution: false
+max_code_length: 40000
+
+llm:
+  provider: bedrock
+  api_base: aws://us-west-2
+  models:
+    - name: us.anthropic.claude-sonnet-5-5
+      weight: 1.0
+  max_tokens: 16000
+  timeout: 600
+
+prompt:
+  system_message: |
+    You are writing a max-cut heuristic in pure Python. The program defines
+    solve(n, edges, seed) and returns a list of n values, each 0 or 1, the side of each vertex.
+
+    The graphs: random 3-regular graphs on n = 400 vertices (600 edges). edges is a list of
+    (u, v, w) with u < v and weight w = +1 or -1, each with probability 1/2 (a sparse spin glass).
+    The cut value is the sum of w over edges whose two ends are on different sides. With signed
+    weights a random assignment is worth about 0; the maximum is positive.
+
+    Score: per graph, max(0, cut / best-known cut), where the best-known cut comes from long
+    CP-SAT and simulated-annealing runs; 1.0 matches it, and above 1 beats it. The reported score
+    is the mean over 3 graphs for each of two seeds. The graphs are new for every seed, so
+    solve must work on any graph of this kind, not on particular ones. seed is the evaluation
+    seed; use it to seed any randomness.
+
+    Each solve call has 2 s of CPU time (the clock time.process_time() reads). Measure from the
+    start of the call and stop well inside it (e.g. at 1.8 s); a call over the limit scores 0
+    for its seed. Only the standard library's computation modules may be imported (collections,
+    itertools, math, random, functools, bisect, operator, heapq, array, time). No file or network
+    I/O, and no time.sleep.
+
+    Return the complete program in one ```python block.
+  num_top_programs: 3
+  num_diverse_programs: 2
+  use_template_stochasticity: false
+
+database:
+  population_size: 60
+  archive_size: 30
+  num_islands: 2
+  elite_selection_ratio: 0.2
+  exploitation_ratio: 0.6
+
+evaluator:
+  cascade_evaluation: false
+  parallel_evaluations: 1
+  timeout: 300
