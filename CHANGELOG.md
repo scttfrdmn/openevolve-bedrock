@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `examples/symreg/`: symbolic regression on a hidden formula (#153, study phase 4).
+  - **Problem:** `problem.py` generates the formula from a seed and takes the first seed that passes frozen filters (seed 15).
+  - **Score:** max(0, 1 − NMSE) on unseen points from [0.5, 4]³, a wider box than the 64 shown points from [1, 3]³. The generating formula scores 1.0, so U = 1 is achieved.
+  - **Initial program:** a quadratic least-squares fit, q 0.38.
+  - **Isolation and self-test:** CPU-limited worker, the kissing example's guard, 13 planted defects with 0% false accepts.
+  - **Files:** `make_files.py` writes the configs, the initial program and the reference. `experiments/study/phase4_symreg_arms.yaml` is the compare spec.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

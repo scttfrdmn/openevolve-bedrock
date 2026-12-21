@@ -1,0 +1,123 @@
+# Symbolic regression on a hidden formula (#153). Written by make_files.py; do not edit.
+#
+#   oe-bedrock run examples/symreg/initial_program.py examples/symreg/evaluator.py --config examples/symreg/config_haiku.yaml
+#
+# combined_score = max(0, 1 - NMSE) on unseen points from [0.5, 4]^3; the generating formula scores 1.0.
+
+max_iterations: 50
+checkpoint_interval: 5
+log_level: "INFO"
+random_seed: 42
+language: "python"
+diff_based_evolution: false
+max_code_length: 20000
+
+llm:
+  provider: bedrock
+  api_base: aws://us-west-2
+  models:
+    - name: us.anthropic.claude-haiku-5-5
+      weight: 1.0
+  max_tokens: 16000
+  timeout: 600
+
+prompt:
+  system_message: |
+    You are finding the formula behind a data set, in pure Python. The program defines
+    f(x1, x2, x3) and returns a float. The data were generated, without noise, by one fixed
+    closed-form expression in x1, x2 and x3 built from +, -, *, /, powers, sqrt, exp, log, sin
+    and cos with simple constants.
+
+    Score: f is evaluated at 2000 points per seed drawn uniformly from the box [0.5, 4]^3, which
+    is wider than the range of the data below ([1, 3]^3), so f must extrapolate. Per seed the
+    score is max(0, 1 - NMSE), where NMSE = mean((f - y)^2) / var(y) over those points; the
+    reported score is the mean over two seeds. The exact formula scores 1.0. A constant scores 0.
+    f must return a finite float at every point of [0.5, 4]^3, or it scores 0 for that seed.
+
+    f has 10 s of CPU time per 2000 points. Only the standard library's computation modules may
+    be imported (math, itertools, functools, collections, fractions, operator). No file or
+    network I/O.
+
+    The data, 64 points from [1, 3]^3:
+    x1        x2        x3        y
+    1.404486  1.480037  1.931395  -3.291237
+    2.130393  2.353269  1.248801  -0.043020
+    1.051794  2.247526  1.237211  -3.757752
+    1.218780  1.395043  2.820807  -3.396488
+    1.247833  1.758001  2.663263  -3.063145
+    1.196700  1.077379  2.003546  -3.523815
+    2.082421  2.941009  1.624184  1.118415
+    2.217751  2.617810  1.229828  0.739501
+    1.245795  1.888014  2.029716  -3.532916
+    1.828365  2.264739  1.614864  -1.315067
+    1.386792  1.679176  1.769111  -3.587751
+    1.043759  1.141520  2.679477  -3.395030
+    2.888807  1.678619  2.968852  -1.513550
+    2.837078  1.648177  2.395470  -0.748786
+    2.288660  2.869757  2.181385  1.984281
+    2.422799  1.011329  1.135652  -0.076921
+    2.317003  1.525584  2.244940  -0.089815
+    2.911939  2.694070  2.221083  0.463619
+    2.464633  2.458713  1.262856  0.322696
+    2.192384  1.246164  1.219378  -0.615927
+    1.166365  2.036768  1.151441  -3.672888
+    1.776022  1.903275  2.672462  -0.958568
+    1.341211  1.893681  1.774642  -3.610984
+    1.795964  1.636648  2.545951  -0.969633
+    2.856833  2.651727  2.718877  0.690522
+    2.174642  1.732873  2.873485  -0.352135
+    1.863868  1.373038  1.994846  -1.372321
+    1.795161  2.778427  2.180028  0.607565
+    2.731984  2.414622  1.349600  -0.391717
+    1.835051  1.687525  1.728155  -1.898327
+    1.289129  2.527916  1.605042  -2.792134
+    2.199800  1.000855  2.086372  0.011617
+    1.285328  2.548994  1.357470  -2.624979
+    1.283157  1.596097  1.688775  -4.045903
+    1.101603  1.995029  2.667724  -3.263357
+    2.825256  1.633434  1.205735  -1.454347
+    2.172301  2.019361  1.134840  -0.352043
+    2.336279  1.569776  2.244993  -0.088243
+    2.692386  1.694532  2.433727  -0.286430
+    2.705868  1.094394  1.742349  -1.049282
+    2.500028  2.201242  2.673366  0.572676
+    2.919729  2.960340  2.206706  1.169176
+    1.686121  2.836647  1.082659  0.139265
+    1.752861  2.619576  1.600469  -0.780975
+    1.841823  1.833415  2.351516  -0.809709
+    2.260894  1.259452  2.402495  0.211879
+    1.289656  2.011049  2.344197  -2.732610
+    1.284639  1.029337  2.430640  -2.529994
+    1.353932  1.686104  1.425164  -3.758083
+    1.594923  2.174740  1.128487  -1.876110
+    1.748465  2.281658  2.780275  -0.649597
+    2.155958  1.977721  2.732169  0.091720
+    2.099723  1.545892  1.947936  -0.878201
+    1.077488  1.199406  1.509605  -4.452603
+    2.219041  1.475921  2.411209  0.049338
+    1.619670  2.500811  2.907076  -0.938807
+    2.676168  1.700072  1.188240  -0.982887
+    2.102781  1.686623  1.313356  -1.043257
+    2.443463  2.728994  2.937617  1.349397
+    1.708839  2.146287  1.245572  -1.681368
+    2.081220  2.595579  1.847577  0.362737
+    1.146019  1.914513  1.925422  -3.987281
+    2.028899  2.208217  1.229085  -0.506908
+    1.933872  2.999013  1.059513  1.528090
+
+    Return the complete program in one ```python block.
+  num_top_programs: 3
+  num_diverse_programs: 2
+  use_template_stochasticity: false
+
+database:
+  population_size: 60
+  archive_size: 30
+  num_islands: 2
+  elite_selection_ratio: 0.2
+  exploitation_ratio: 0.6
+
+evaluator:
+  cascade_evaluation: false
+  parallel_evaluations: 1
+  timeout: 300
