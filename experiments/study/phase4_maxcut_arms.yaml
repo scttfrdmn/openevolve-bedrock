@@ -1,0 +1,18 @@
+# Phase 4 of the study (#92, #153): max-cut heuristic on sparse spin-glass graphs, CPU-only evaluation.
+#   oe-bedrock compare experiments/study/phase4_maxcut_arms.yaml --out OUT
+#   oe-bedrock remeasure OUT --seeds 0,1,2,3
+# Protocol as phase 3 (#129): Sonnet 5.5 alone and Haiku 5.5 alone, evolution and best-of-N, seeds 0-4
+# up front at 50 LLM calls, budget prefixes at 5, 10 and 50. Seed extension per #153.
+initial: ../../examples/maxcut/initial_program.py
+evaluator: ../../examples/maxcut/evaluator.py
+config: ../../examples/maxcut/config.yaml
+iterations: 50
+seeds: [0, 1, 2, 3, 4]
+pricing: ../../pricing.yaml
+budgets: [5, 10, 50]
+env: {AWS_PROFILE: aws, AWS_REGION: us-west-2, OE_BEDROCK_FITNESS_INTEGRITY: "1"}
+arms:
+  evo_sonnet: {config: ../../examples/maxcut/config.yaml}
+  bon_sonnet: {kind: bestofn, config: ../../examples/maxcut/config.yaml}
+  evo_haiku: {config: ../../examples/maxcut/config_haiku.yaml}
+  bon_haiku: {kind: bestofn, config: ../../examples/maxcut/config_haiku.yaml}

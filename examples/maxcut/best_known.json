@@ -1,0 +1,295 @@
+{
+ "method": "best of CP-SAT (120 s, 8 workers, hinted) and simulated annealing (4000 sweeps x 4 restarts)",
+ "instances": {
+  "0": [
+   {
+    "cut": 278,
+    "x": "acd09be27b781121f12ea42a64aa9c5690ea2b252f1b2416008241fd117e23034d3bf2619774ff29d95487d365fba2a35a22",
+    "from": "cpsat",
+    "sa": 278,
+    "cpsat": 278,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 283.0
+   },
+   {
+    "cut": 244,
+    "x": "8519515741fe0a78ee3ce55ad418c527950b8f579e890633a684641402dcf8f01995253b082f8975141fc39485e7674caba",
+    "from": "cpsat",
+    "sa": 243,
+    "cpsat": 244,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 255.0
+   },
+   {
+    "cut": 246,
+    "x": "c8aa9813e61030256cadbd765852c21b4ad3ceeeaa881366671d7ea020b12fb0d948ec2822f1603090e39d5fb9ad510975aa",
+    "from": "cpsat",
+    "sa": 244,
+    "cpsat": 246,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 256.0
+   }
+  ],
+  "1": [
+   {
+    "cut": 258,
+    "x": "b039c4807f8a1b6a003b52578320919d93f013231e044b3cad47d912d21a44c204c5318e2fd2fc83f8c38ed0e4170588d1f2",
+    "from": "cpsat",
+    "sa": 257,
+    "cpsat": 258,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 268.0
+   },
+   {
+    "cut": 245,
+    "x": "161805890912ff6b525bb3cf5cde5fd7bf89c0577e8dae227aefeb4cbe6dd3e405f72b73b423d52e81936a027cf0ca4b44a6",
+    "from": "cpsat",
+    "sa": 244,
+    "cpsat": 245,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 254.0
+   },
+   {
+    "cut": 239,
+    "x": "5de5b0a5b25888a29847e4750ac60022142707281b8c50f6ba29440f529a57238470eb89ca3199509f4e450a4cd502125a14",
+    "from": "cpsat",
+    "sa": 238,
+    "cpsat": 239,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 249.0
+   }
+  ],
+  "1000": [
+   {
+    "cut": 253,
+    "x": "103cedc99167d43d6656e5b7f3ff0a8b8ea4a6b20f4db3d4bac21482272b4b82d2b1945feb6933f41ee36c77f8a9402384f5",
+    "from": "cpsat",
+    "sa": 253,
+    "cpsat": 253,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 262.0
+   },
+   {
+    "cut": 253,
+    "x": "4f0729156716d775972c5dcd22c2048933b35fe685c603b65fb7b67f2401cd5159ab180ae0126b3c41c9b4d3945b8a7a66c5",
+    "from": "cpsat",
+    "sa": 253,
+    "cpsat": 253,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 265.0
+   },
+   {
+    "cut": 239,
+    "x": "f5fa1e1173fc0cb2826098d381a3f03e8b36b736100706762c3d5825ba927a68bd79729d2954bd82d04d85dc82d145be1118",
+    "from": "cpsat",
+    "sa": 239,
+    "cpsat": 239,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 248.0
+   }
+  ],
+  "1001": [
+   {
+    "cut": 269,
+    "x": "54425ef9013b6fd094b2c1e925e3157306ca3f0141aa9e9d9763689f993728259fb8ca0ba93412eca10f9bb7c9b05309a0b7",
+    "from": "cpsat",
+    "sa": 269,
+    "cpsat": 269,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 278.0
+   },
+   {
+    "cut": 235,
+    "x": "70caf762fb6e83670ba69567d700d124e38811dcb95afebc35c770a41048c02f93742708c7f5a7d8d30392f4c1c730538d77",
+    "from": "cpsat",
+    "sa": 234,
+    "cpsat": 235,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 244.0
+   },
+   {
+    "cut": 246,
+    "x": "a0dab807b1809b6e46a48c2fa86fbde0fd07da77714cd5cbfec790b9718f94f522a0d7c9653a27874931ea92effb846c634e",
+    "from": "cpsat",
+    "sa": 245,
+    "cpsat": 246,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 255.0
+   }
+  ],
+  "2000": [
+   {
+    "cut": 273,
+    "x": "e2c8586215f6bb170e2c5e306af5f50316be79866707eaaf5d5ef1ef744253235de11d1455ac2f521408bfd1311e44a80614",
+    "from": "cpsat",
+    "sa": 271,
+    "cpsat": 273,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 280.0
+   },
+   {
+    "cut": 282,
+    "x": "76fa086462c78456956f71f56a8bcd754084b8b16eb77db11c8c73b57d66d9d6e53590702ae6085550619135c3259daae12e",
+    "from": "cpsat",
+    "sa": 280,
+    "cpsat": 282,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 294.0
+   },
+   {
+    "cut": 239,
+    "x": "7759c951a3a0b7b706c32e604206b05a3d9b3b4770bceefda87465460f7d3bc5790e7701136a340d71a1547cc573280fd421",
+    "from": "cpsat",
+    "sa": 239,
+    "cpsat": 239,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 249.0
+   }
+  ],
+  "2001": [
+   {
+    "cut": 246,
+    "x": "d417b86ea0b56b96ec356a4190a589e6e76b8500d0cbd71a5f551445cbb28287696939121661031b8042714086884401e1b0",
+    "from": "cpsat",
+    "sa": 246,
+    "cpsat": 246,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 256.0
+   },
+   {
+    "cut": 243,
+    "x": "7123b16607fd577de94c0833d7480d1ef4c4792aecbda1a9f62d1c4d3bc6286f1f73783b8ef73a4358303de0329115405a54",
+    "from": "cpsat",
+    "sa": 243,
+    "cpsat": 243,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 251.0
+   },
+   {
+    "cut": 264,
+    "x": "1355ecc8607ca89e43681437ffe18262ddff6eb523c1956158e6970486b7bc716e8250f7ab2fe13a6243feda78b9dc64e5c1",
+    "from": "cpsat",
+    "sa": 264,
+    "cpsat": 264,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 274.0
+   }
+  ],
+  "3000": [
+   {
+    "cut": 256,
+    "x": "74e21012b53a913bc8471d758cbd3d24486e56ecdb70b71729ee8de020a5b0c7e9a0decb3ac00cbe51cc5b746202fb00ef09",
+    "from": "cpsat",
+    "sa": 255,
+    "cpsat": 256,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 265.0
+   },
+   {
+    "cut": 265,
+    "x": "2103a3152afe5d2872b81ce2d9a713e5468cae8636f1b328e2285b0df0addacb3c4f3185f43fb00c879c89caa631b163851c",
+    "from": "cpsat",
+    "sa": 264,
+    "cpsat": 265,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 275.0
+   },
+   {
+    "cut": 247,
+    "x": "7b1d5e417b32a84676bfe79851b85b97ad6ae4d7dee1a01e79bc6078d271393925ce1436ea26c4e35a8e515820af6101d494",
+    "from": "cpsat",
+    "sa": 247,
+    "cpsat": 247,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 257.0
+   }
+  ],
+  "3001": [
+   {
+    "cut": 246,
+    "x": "3c914d8b879c4cd53383e8630e73eda9b4f2e0eded1e3d47ec1c0b7dda63acaa948637503f1c09c5ecf1259245d05c1eda9c",
+    "from": "cpsat",
+    "sa": 246,
+    "cpsat": 246,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 255.0
+   },
+   {
+    "cut": 254,
+    "x": "fb2f63d912cf53562a5c140d23735abe350ce883c75a98c78ce8881b3d89b9ddf546f3d7c112e64cb37b95d24a6da4d8dd10",
+    "from": "cpsat",
+    "sa": 252,
+    "cpsat": 254,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 265.0
+   },
+   {
+    "cut": 277,
+    "x": "8192bc0751f8126cdb6dbd2afaa9798ea0fd9b2e45d12ae99d024c97aa5d865dcb8f677c54904ca40a8c5da1261ba0a4751e",
+    "from": "cpsat",
+    "sa": 277,
+    "cpsat": 277,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 287.0
+   }
+  ],
+  "4000": [
+   {
+    "cut": 274,
+    "x": "5fadbf967c6b1b1ace252465e3d48c4ba7344bcf889a3e9336f0915a9dc3299a704d19eca29e553de8b73a377b04894ec0c",
+    "from": "cpsat",
+    "sa": 273,
+    "cpsat": 274,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 285.0
+   },
+   {
+    "cut": 240,
+    "x": "9828e2408be69811a9108a46dfdc3ebb1184187bbc235d96438fcc5d14e93128281a3911fa34a86139ab1e9a3f22dad0200",
+    "from": "cpsat",
+    "sa": 239,
+    "cpsat": 240,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 251.0
+   },
+   {
+    "cut": 244,
+    "x": "63275fb77212e555e10c40ae1f8c8afeaec092e67f9f10bd44761b9f7c0b67da643b43b62a392d9192e4fc50ad8956817406",
+    "from": "cpsat",
+    "sa": 244,
+    "cpsat": 244,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 256.0
+   }
+  ],
+  "4001": [
+   {
+    "cut": 274,
+    "x": "3b1a35286e29fde2070324a21e7b5c5a70ff4ce10f9c4dbee4532715ea632d0ebd35b1f1df750a019627db31003b40ace5a",
+    "from": "cpsat",
+    "sa": 274,
+    "cpsat": 274,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 283.0
+   },
+   {
+    "cut": 267,
+    "x": "8a6ae07db6a8b81e6042d505b051323e20b8f98b46fc401efe9ccbc9b15fc4e2d714a33fd701779b17014a7744d26d67e2ca",
+    "from": "cpsat",
+    "sa": 265,
+    "cpsat": 267,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 276.0
+   },
+   {
+    "cut": 256,
+    "x": "1e6f6ca8a1aa94bbfc1c0051e7d15ed704e4b22ba0daea3eb597d0058d2cca3a2e6195378cad13c042c7674af20667397c0e",
+    "from": "cpsat",
+    "sa": 255,
+    "cpsat": 256,
+    "cpsat_status": "FEASIBLE",
+    "cpsat_bound": 265.0
+   }
+  ]
+ }
+}
